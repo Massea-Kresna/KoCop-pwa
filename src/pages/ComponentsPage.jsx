@@ -1,0 +1,248 @@
+import { useEffect, useState, useMemo } from "react";
+import { Link } from "react-router-dom";
+import {
+  Search,
+  Package,
+  AlertCircle,
+  PackageOpen,
+  Plus,
+  ChevronRight,
+  Cpu,
+  CheckCircle2,
+  Wrench,
+  Layers,
+} from "lucide-react";
+import { api } from "../services/api";
+import { COMPONENT_CATEGORIES } from "../constants/categories";
+
+const CATEGORIES = ["All", ...COMPONENT_CATEGORIES];
+
+export default function ComponentsPage() {
+  const [components, setComponents] = useState([]);
+  const [selectedCategory, setSelectedCategory] = useState("All");
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  const handleCategoryChange = (cat) => {
+    if (cat === selectedCategory) return;
+    setLoading(true);
+    setError("");
+    setSelectedCategory(cat);
+  };
+
+  useEffect(() => {
+    let active = true;
+    api
+      .getComponents(selectedCategory)
+      .then((data) => {
+        if (active) setComponents(data);
+      })
+      .catch((err) => {
+        if (active) setError(err.message);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [selectedCategory]);
+
+  const filteredComponents = useMemo(() => {
+    if (!search.trim()) return components;
+    const q = search.toLowerCase();
+    return components.filter(
+      (item) =>
+        (item.name || "").toLowerCase().includes(q) ||
+        (item.sku || "").toLowerCase().includes(q) ||
+        (item.category || "").toLowerCase().includes(q)
+    );
+  }, [components, search]);
+
+  const stats = useMemo(() => {
+    const readyCount = components.filter(
+      (c) => c.condition_status === "Ready"
+    ).length;
+    const maintCount = components.length - readyCount;
+    const totalStock = components.reduce(
+      (sum, c) => sum + (Number(c.stock_qty) || 0),
+      0
+    );
+    return {
+      total: components.length,
+      ready: readyCount,
+      maintenance: maintCount,
+      stock: totalStock,
+    };
+  }, [components]);
+
+  return (
+    <>
+      <div className="page-banner">
+        <div className="masthead">
+          <span className="masthead-eyebrow">Inventaris Wahana Nirawak</span>
+          <h1>Katalog Komponen</h1>
+          <p className="lede">
+            Kelola komponen, kode SKU, kategori perangkat keras, dan ketersediaan stok.
+          </p>
+        </div>
+
+        <div className="page-banner-actions">
+          <Link to="/components/new" className="btn btn--primary">
+            <Plus size={16} /> Tambah Komponen
+          </Link>
+        </div>
+      </div>
+
+      {/* Ringkasan metrik */}
+      <div className="stats-strip">
+        <div className="stat-card">
+          <span className="stat-icon">
+            <Cpu size={18} />
+          </span>
+          <div className="stat-body">
+            <span className="stat-label">Jenis Komponen</span>
+            <span className="stat-value">{stats.total}</span>
+          </div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon stat-icon--ok">
+            <CheckCircle2 size={18} />
+          </span>
+          <div className="stat-body">
+            <span className="stat-label">Siap Pakai</span>
+            <span className="stat-value">{stats.ready}</span>
+          </div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon stat-icon--warn">
+            <Wrench size={18} />
+          </span>
+          <div className="stat-body">
+            <span className="stat-label">Maintenance</span>
+            <span className="stat-value">{stats.maintenance}</span>
+          </div>
+        </div>
+        <div className="stat-card">
+          <span className="stat-icon stat-icon--accent">
+            <Layers size={18} />
+          </span>
+          <div className="stat-body">
+            <span className="stat-label">Total Unit Stok</span>
+            <span className="stat-value">{stats.stock}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Filter & Pencarian */}
+      <div className="toolbar">
+        <div className="adv-filter__search">
+          <Search size={16} className="adv-filter__icon" />
+          <input
+            type="search"
+            placeholder="Cari nama, SKU, atau kategori…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="adv-filter__input"
+            aria-label="Cari komponen"
+          />
+        </div>
+        <div className="adv-filter__select-wrap">
+          <select
+            value={selectedCategory}
+            onChange={(e) => handleCategoryChange(e.target.value)}
+            className="adv-filter__select"
+            aria-label="Filter kategori"
+          >
+            {CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat === "All" ? "Semua Kategori" : cat}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+
+      {/* Header daftar */}
+      <div className="list-head">
+        <h2>Daftar Komponen</h2>
+        <div className="list-head-actions">
+          <span className="count">{filteredComponents.length} item</span>
+        </div>
+      </div>
+
+      {/* State: loading */}
+      {loading && (
+        <div className="state-box">
+          <p>Memuat komponen…</p>
+        </div>
+      )}
+
+      {/* State: error */}
+      {!loading && error && (
+        <div className="state-box state-box--error">
+          <AlertCircle size={26} />
+          <p>{error}</p>
+        </div>
+      )}
+
+      {/* State: kosong */}
+      {!loading && !error && filteredComponents.length === 0 && (
+        <div className="state-box">
+          <PackageOpen size={28} />
+          <p>Tidak ada komponen yang cocok.</p>
+        </div>
+      )}
+
+      {/* Grid penuh kiri ke kanan */}
+      {!loading && !error && filteredComponents.length > 0 && (
+        <ul className="catalog-grid">
+          {filteredComponents.map((item) => {
+            const isReady = item.condition_status === "Ready";
+            return (
+              <li key={item.id}>
+                <Link to={`/components/${item.id}`} className="catalog-card">
+                  <div className="catalog-card-media">
+                    <img
+                      className="catalog-card-img"
+                      src={
+                        item.image_url ||
+                        "https://images.unsplash.com/photo-1518770660439-4636190af475?w=480&q=75"
+                      }
+                      alt={item.name}
+                      loading="lazy"
+                    />
+                    <span
+                      className={`badge catalog-card-status-float ${
+                        isReady ? "badge--ok" : "badge--warn"
+                      }`}
+                    >
+                      {item.condition_status}
+                    </span>
+                  </div>
+
+                  <div className="catalog-card-body">
+                    <div className="catalog-card-top">
+                      <span className="card-sku">{item.sku}</span>
+                      <span className="type">{item.category}</span>
+                    </div>
+
+                    <h3 className="name">{item.name}</h3>
+
+                    <div className="catalog-card-footer">
+                      <span className="stock-chip">
+                        <Package size={12} /> {item.stock_qty} unit
+                      </span>
+                      <ChevronRight size={16} className="card-arrow" />
+                    </div>
+                  </div>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </>
+  );
+}

@@ -1,0 +1,360 @@
+import { useEffect, useState } from "react";
+import { useParams, useNavigate } from "react-router-dom";
+import { ArrowLeft, Save, AlertCircle, Plus, Trash2, Info } from "lucide-react";
+import { api } from "../services/api";
+import { COMPONENT_CATEGORIES } from "../constants/categories";
+import { useToast } from "../components/ToastContext";
+
+const AIRFRAME_TYPES = ["Quadcopter", "Hexacopter", "VTOL", "Fixed Wing", "FPV", "Other"];
+const AIRFRAME_STATUSES = ["Active", "In Build", "Maintenance", "Retired"];
+
+const EMPTY_FORM = {
+  name: "",
+  airframe_type: AIRFRAME_TYPES[0],
+  status: AIRFRAME_STATUSES[0],
+  notes: "",
+};
+
+export default function AirframeFormPage() {
+  const { id } = useParams();
+  const isEdit = Boolean(id);
+  const navigate = useNavigate();
+  const { notify } = useToast();
+
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [items, setItems] = useState([
+    { role: "Frame", component_id: "", qty: 1 },
+  ]);
+  const [catalog, setCatalog] = useState([]);
+  const [originalQtyByComp, setOriginalQtyByComp] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    Promise.all([api.getComponents(), isEdit ? api.getAirframeById(id) : null])
+      .then(([comps, af]) => {
+        setCatalog(comps);
+        if (af) {
+          setForm({
+            name: af.name ?? "",
+            airframe_type: af.airframe_type ?? AIRFRAME_TYPES[0],
+            status: af.status ?? AIRFRAME_STATUSES[0],
+            notes: af.notes ?? "",
+          });
+          const existingItems = (af.components || []).map((c) => ({
+            role: c.role || "Peripheral",
+            component_id: c.component_id || "",
+            qty: Number(c.qty) || 1,
+          }));
+          setItems(existingItems);
+
+          const origMap = {};
+          for (const c of af.components || []) {
+            origMap[c.component_id] =
+              (origMap[c.component_id] || 0) + (Number(c.qty) || 0);
+          }
+          setOriginalQtyByComp(origMap);
+        }
+      })
+      .catch((err) => setError(err.message))
+      .finally(() => setLoading(false));
+  }, [id, isEdit]);
+
+  const handleChange = (e) => {
+    const { name, value } = e.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleItemChange = (index, field, value) => {
+    setItems((prev) =>
+      prev.map((row, i) => {
+        if (i !== index) return row;
+        if (field === "role") {
+          const selectedComp = catalog.find((c) => c.id === row.component_id);
+          const keepComp = selectedComp && selectedComp.category === value;
+          return {
+            ...row,
+            role: value,
+            component_id: keepComp ? row.component_id : "",
+          };
+        }
+        return { ...row, [field]: value };
+      })
+    );
+  };
+
+  const handleAddRow = () => {
+    setItems((prev) => [
+      ...prev,
+      { role: COMPONENT_CATEGORIES[0], component_id: "", qty: 1 },
+    ]);
+  };
+
+  const handleRemoveRow = (index) => {
+    setItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setError("");
+
+    const validComponents = items
+      .filter((row) => row.component_id)
+      .map((row) => ({
+        role: row.role,
+        component_id: row.component_id,
+        qty: Math.max(1, Number.parseInt(row.qty, 10) || 1),
+      }));
+
+    for (const row of validComponents) {
+      const comp = catalog.find((c) => c.id === row.component_id);
+      if (comp && comp.condition_status !== "Ready") {
+        setError(
+          `Komponen "${comp.name}" berstatus ${comp.condition_status} dan tidak dapat dipasang ke airframe.`
+        );
+        setSaving(false);
+        return;
+      }
+    }
+
+    const payload = {
+      name: form.name.trim(),
+      airframe_type: form.airframe_type,
+      status: form.status,
+      notes: form.notes.trim() || null,
+      components: validComponents,
+    };
+
+    try {
+      const saved = isEdit
+        ? await api.updateAirframe(id, payload)
+        : await api.createAirframe(payload);
+      notify(
+        isEdit
+          ? `Perubahan airframe "${payload.name}" berhasil disimpan & stok disinkronkan.`
+          : `Airframe "${payload.name}" berhasil ditambahkan & stok katalog diperbarui.`
+      );
+      navigate(`/airframes/${saved.id ?? id}`, { replace: true });
+    } catch (err) {
+      setError(err.message);
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="detail">
+        <div className="state-box">
+          <p>Memuat form airframe…</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="detail">
+      <div className="detail-topbar">
+        <button type="button" className="detail-back" onClick={() => navigate(-1)}>
+          <ArrowLeft size={18} /> Kembali
+        </button>
+      </div>
+
+      <section className="detail-section">
+        <h2>{isEdit ? "Edit Airframe" : "Tambah Airframe"}</h2>
+
+        <form className="form" onSubmit={handleSubmit}>
+          <div className="form-grid">
+            <div className="field form-span-2">
+              <label htmlFor="name">
+                Nama Airframe <span className="req">*</span>
+              </label>
+              <input
+                id="name"
+                name="name"
+                value={form.name}
+                onChange={handleChange}
+                placeholder="mis. Jentayu VTOL-01"
+                required
+              />
+            </div>
+
+            <div className="field">
+              <label htmlFor="airframe_type">Tipe Airframe</label>
+              <select
+                id="airframe_type"
+                name="airframe_type"
+                value={form.airframe_type}
+                onChange={handleChange}
+              >
+                {AIRFRAME_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="field">
+              <label htmlFor="status">Status</label>
+              <select
+                id="status"
+                name="status"
+                value={form.status}
+                onChange={handleChange}
+              >
+                {AIRFRAME_STATUSES.map((s) => (
+                  <option key={s} value={s}>
+                    {s}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="field">
+            <label htmlFor="notes">Catatan Konfigurasi</label>
+            <textarea
+              id="notes"
+              name="notes"
+              rows={3}
+              value={form.notes}
+              onChange={handleChange}
+              placeholder="Catatan rakitan, bobot takeoff, konfigurasi daya, dll…"
+            />
+          </div>
+
+          {/* Daftar Komponen Terpasang */}
+          <div className="af-builder">
+            <div className="af-builder-head">
+              <div>
+                <h3>Komponen yang Dipakai</h3>
+                <p className="af-builder-hint">
+                  <Info size={14} /> Stok komponen di katalog otomatis berkurang sesuai jumlah yang dipakai.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn--outline btn--sm"
+                onClick={handleAddRow}
+              >
+                <Plus size={14} /> Tambah Komponen
+              </button>
+            </div>
+
+            {items.length === 0 ? (
+              <div className="state-box">
+                <p>Belum ada komponen ditambahkan.</p>
+              </div>
+            ) : (
+              <div className="af-builder-rows">
+                {items.map((row, idx) => {
+                  const filteredCatalog = catalog.filter(
+                    (c) => c.category === row.role || c.id === row.component_id
+                  );
+                  return (
+                    <div key={idx} className="af-builder-row">
+                      <div className="field">
+                        <label htmlFor={`role-${idx}`}>Bagian / Peran</label>
+                        <select
+                          id={`role-${idx}`}
+                          value={row.role}
+                          onChange={(e) => handleItemChange(idx, "role", e.target.value)}
+                        >
+                          {COMPONENT_CATEGORIES.map((cat) => (
+                            <option key={cat} value={cat}>
+                              {cat}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+
+                      <div className="field af-builder-comp">
+                        <label htmlFor={`comp-${idx}`}>Komponen Katalog</label>
+                        <select
+                          id={`comp-${idx}`}
+                          value={row.component_id}
+                          onChange={(e) =>
+                            handleItemChange(idx, "component_id", e.target.value)
+                          }
+                        >
+                          <option value="">
+                            {filteredCatalog.length === 0
+                              ? `— Tidak ada komponen ${row.role} —`
+                              : "— Pilih komponen —"}
+                          </option>
+                          {filteredCatalog.map((c) => {
+                            const available =
+                              (Number(c.stock_qty) || 0) +
+                              (originalQtyByComp[c.id] || 0);
+                            const notReady = c.condition_status !== "Ready";
+                            return (
+                              <option
+                                key={c.id}
+                                value={c.id}
+                                disabled={(available <= 0 || notReady) && row.component_id !== c.id}
+                              >
+                                {c.sku} · {c.name} ({notReady ? `${c.condition_status} · ` : ""}Stok: {available})
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </div>
+
+                      <div className="field af-builder-qty">
+                        <label htmlFor={`qty-${idx}`}>Jumlah</label>
+                        <input
+                          id={`qty-${idx}`}
+                          type="number"
+                          min="1"
+                          step="1"
+                          value={row.qty}
+                          onChange={(e) => handleItemChange(idx, "qty", e.target.value)}
+                        />
+                      </div>
+
+                      <button
+                        type="button"
+                        className="btn btn--danger btn--icon af-builder-del"
+                        onClick={() => handleRemoveRow(idx)}
+                        title="Hapus baris"
+                      >
+                        <Trash2 size={15} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {error && (
+            <div className="form-error" role="alert">
+              <AlertCircle size={16} /> {error}
+            </div>
+          )}
+
+          <div className="form-actions">
+            <button
+              type="button"
+              className="btn btn--outline"
+              onClick={() => navigate(-1)}
+              disabled={saving}
+            >
+              Batal
+            </button>
+            <button type="submit" className="btn btn--primary" disabled={saving}>
+              <Save size={16} />{" "}
+              {saving
+                ? "Menyimpan…"
+                : isEdit
+                ? "Simpan Perubahan"
+                : "Simpan Airframe"}
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+  );
+}
