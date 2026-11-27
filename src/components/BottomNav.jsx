@@ -30,26 +30,25 @@ const NAV_ITEMS = [
 
 export default function BottomNav() {
   const { pathname } = useLocation();
+
   return (
-    <nav className="bottom-nav" aria-label="Navigasi utama">
-      <div className="bottom-nav-inner">
-        {NAV_ITEMS.map(({ to, label, icon: Icon, match }) => {
-          const active = match(pathname);
-          return (
-            <Link
-              key={to}
-              to={to}
-              aria-current={active ? "page" : undefined}
-              className={`bottom-nav-item${active ? " active" : ""}`}
-            >
-              <span className="bottom-nav-icon">
-                <Icon size={20} />
-              </span>
-              <span>{label}</span>
-            </Link>
-          );
-        })}
-      </div>
+    <nav className="bottom-nav" aria-label="Navigasi Utama">
+      {NAV_ITEMS.map((item) => {
+        const Icon = item.icon;
+        const active = item.match(pathname);
+
+        return (
+          <Link
+            key={item.to}
+            to={item.to}
+            aria-current={active ? "page" : undefined}
+            className={`bottom-nav__item ${active ? "active" : ""}`}
+          >
+            <Icon size={20} strokeWidth={active ? 2.25 : 1.75} />
+            <span className="bottom-nav__label">{item.label}</span>
+          </Link>
+        );
+      })}
     </nav>
   );
 }
