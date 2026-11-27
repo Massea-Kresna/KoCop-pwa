@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   MapPin,
@@ -13,6 +13,10 @@ import {
   Timer,
 } from "lucide-react";
 import { api } from "../services/api";
+import { useQuery } from "../hooks/useQuery";
+import Pagination from "../components/Pagination";
+
+const PAGE_SIZE = 6;
 
 const statusClass = (status = "") => {
   if (status === "Success") return "badge--ok";
@@ -21,17 +25,17 @@ const statusClass = (status = "") => {
 };
 
 export default function FlightLogsPage() {
-  const [logs, setLogs] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const { data, loading, error } = useQuery("flight-logs", () => api.fetchFlightLogsRaw());
+  const logs = useMemo(() => data || [], [data]);
 
-  useEffect(() => {
-    api
-      .getFlightLogs()
-      .then((data) => setLogs(data))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, []);
+  const totalPages = Math.max(1, Math.ceil(logs.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+
+  const paginatedLogs = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return logs.slice(start, start + PAGE_SIZE);
+  }, [logs, safePage]);
 
   const stats = useMemo(() => {
     const successCount = logs.filter((l) => l.flight_status === "Success").length;
@@ -45,6 +49,11 @@ export default function FlightLogsPage() {
       minutes: totalMinutes,
     };
   }, [logs]);
+
+  const handlePageChange = (nextPage) => {
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   return (
     <>
@@ -123,47 +132,57 @@ export default function FlightLogsPage() {
         </div>
       )}
 
-      {!loading && !error && logs.length > 0 && (
-        <ul className="catalog-grid catalog-grid--logs">
-          {logs.map((log) => (
-            <li key={log.id}>
-              <Link to={`/flight-logs/${log.id}`} className="catalog-card">
-                <div className="catalog-card-body">
-                  <div className="catalog-card-top">
-                    <span className="card-sku">{log.mission_code}</span>
-                    <span className={`badge ${statusClass(log.flight_status)}`}>
-                      {log.flight_status}
-                    </span>
-                  </div>
+      {!loading && !error && paginatedLogs.length > 0 && (
+        <>
+          <ul className="catalog-grid catalog-grid--logs">
+            {paginatedLogs.map((log) => (
+              <li key={log.id}>
+                <Link to={`/flight-logs/${log.id}`} className="catalog-card">
+                  <div className="catalog-card-body">
+                    <div className="catalog-card-top">
+                      <span className="card-sku">{log.mission_code}</span>
+                      <span className={`badge ${statusClass(log.flight_status)}`}>
+                        {log.flight_status}
+                      </span>
+                    </div>
 
-                  <h3 className="name">{log.airframe_name}</h3>
+                    <h3 className="name">{log.airframe_name}</h3>
 
-                  <div className="meta-list">
-                    <span>
-                      <MapPin size={14} /> {log.location}
-                    </span>
-                    <span>
-                      <Calendar size={14} />
-                      {new Date(log.flight_date).toLocaleDateString("id-ID", {
-                        day: "numeric",
-                        month: "short",
-                        year: "numeric",
-                      })}
-                    </span>
-                    <span>
-                      <Clock size={14} /> {log.duration_minutes} menit
-                    </span>
-                  </div>
+                    <div className="meta-list">
+                      <span>
+                        <MapPin size={14} /> {log.location}
+                      </span>
+                      <span>
+                        <Calendar size={14} />
+                        {new Date(log.flight_date).toLocaleDateString("id-ID", {
+                          day: "numeric",
+                          month: "short",
+                          year: "numeric",
+                        })}
+                      </span>
+                      <span>
+                        <Clock size={14} /> {log.duration_minutes} menit
+                      </span>
+                    </div>
 
-                  <div className="catalog-card-footer">
-                    <span className="type">Lihat detail evaluasi</span>
-                    <ChevronRight size={16} className="card-arrow" />
+                    <div className="catalog-card-footer">
+                      <span className="type">Lihat detail evaluasi</span>
+                      <ChevronRight size={16} className="card-arrow" />
+                    </div>
                   </div>
-                </div>
-              </Link>
-            </li>
-          ))}
-        </ul>
+                </Link>
+              </li>
+            ))}
+          </ul>
+
+          <Pagination
+            currentPage={safePage}
+            totalItems={logs.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={handlePageChange}
+            itemLabel="log"
+          />
+        </>
       )}
     </>
   );

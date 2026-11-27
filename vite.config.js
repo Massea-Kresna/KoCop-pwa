@@ -40,6 +40,20 @@ export default defineConfig({
       workbox: {
         runtimeCaching: [
           {
+            urlPattern: ({ url }) => /\/api\/components\/[^/]+\/image$/.test(url.pathname),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "kocop-component-images",
+              expiration: {
+                maxEntries: 100,
+                maxAgeSeconds: 60 * 60 * 24 * 30, // Cache gambar 30 hari
+              },
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+            },
+          },
+          {
             urlPattern: ({ url }) => url.pathname.startsWith("/api/"),
             handler: "NetworkFirst",
             options: {

@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   Layers,
@@ -10,6 +10,10 @@ import {
   Cpu,
 } from "lucide-react";
 import { api } from "../services/api";
+import { useQuery } from "../hooks/useQuery";
+import Pagination from "../components/Pagination";
+
+const PAGE_SIZE = 6;
 
 const statusClass = (status = "") => {
   if (status === "Active") return "badge--ok";
@@ -18,17 +22,17 @@ const statusClass = (status = "") => {
 };
 
 export default function AirframesPage() {
-  const [airframes, setAirframes] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+  const { data, loading, error } = useQuery("airframes", () => api.fetchAirframesRaw());
+  const airframes = useMemo(() => data || [], [data]);
 
-  useEffect(() => {
-    api
-      .getAirframes()
-      .then((data) => setAirframes(data))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, []);
+  const totalPages = Math.max(1, Math.ceil(airframes.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+
+  const paginatedAirframes = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return airframes.slice(start, start + PAGE_SIZE);
+  }, [airframes, safePage]);
 
   const stats = useMemo(() => {
     const activeCount = airframes.filter((a) => a.status === "Active").length;
@@ -44,6 +48,11 @@ export default function AirframesPage() {
       parts: totalParts,
     };
   }, [airframes]);
+
+  const handlePageChange = (nextPage) => {
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   return (
     <>
@@ -120,54 +129,64 @@ export default function AirframesPage() {
         </div>
       )}
 
-      {!loading && !error && airframes.length > 0 && (
-        <ul className="catalog-grid catalog-grid--logs">
-          {airframes.map((af) => {
-            const comps = af.components || [];
-            const totalQty = comps.reduce((s, c) => s + (Number(c.qty) || 0), 0);
-            return (
-              <li key={af.id}>
-                <Link to={`/airframes/${af.id}`} className="catalog-card">
-                  <div className="catalog-card-body">
-                    <div className="catalog-card-top">
-                      <span className="card-sku">{af.airframe_type}</span>
-                      <span className={`badge ${statusClass(af.status)}`}>
-                        {af.status}
-                      </span>
-                    </div>
-
-                    <h3 className="name">{af.name}</h3>
-
-                    {comps.length > 0 ? (
-                      <div className="af-chip-list">
-                        {comps.slice(0, 4).map((c) => (
-                          <span key={c.id} className="af-chip">
-                            <strong>{c.role}:</strong> {c.name}
-                            {c.qty > 1 ? ` ×${c.qty}` : ""}
-                          </span>
-                        ))}
-                        {comps.length > 4 && (
-                          <span className="af-chip af-chip--more">
-                            +{comps.length - 4} lainnya
-                          </span>
-                        )}
+      {!loading && !error && paginatedAirframes.length > 0 && (
+        <>
+          <ul className="catalog-grid catalog-grid--logs">
+            {paginatedAirframes.map((af) => {
+              const comps = af.components || [];
+              const totalQty = comps.reduce((s, c) => s + (Number(c.qty) || 0), 0);
+              return (
+                <li key={af.id}>
+                  <Link to={`/airframes/${af.id}`} className="catalog-card">
+                    <div className="catalog-card-body">
+                      <div className="catalog-card-top">
+                        <span className="card-sku">{af.airframe_type}</span>
+                        <span className={`badge ${statusClass(af.status)}`}>
+                          {af.status}
+                        </span>
                       </div>
-                    ) : (
-                      <span className="type">Belum ada komponen terpasang</span>
-                    )}
 
-                    <div className="catalog-card-footer">
-                      <span className="stock-chip">
-                        <Cpu size={12} /> {totalQty} komponen terpasang
-                      </span>
-                      <ChevronRight size={16} className="card-arrow" />
+                      <h3 className="name">{af.name}</h3>
+
+                      {comps.length > 0 ? (
+                        <div className="af-chip-list">
+                          {comps.slice(0, 4).map((c) => (
+                            <span key={c.id} className="af-chip">
+                              <strong>{c.role}:</strong> {c.name}
+                              {c.qty > 1 ? ` ×${c.qty}` : ""}
+                            </span>
+                          ))}
+                          {comps.length > 4 && (
+                            <span className="af-chip af-chip--more">
+                              +{comps.length - 4} lainnya
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="type">Belum ada komponen terpasang</span>
+                      )}
+
+                      <div className="catalog-card-footer">
+                        <span className="stock-chip">
+                          <Cpu size={12} /> {totalQty} komponen terpasang
+                        </span>
+                        <ChevronRight size={16} className="card-arrow" />
+                      </div>
                     </div>
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+
+          <Pagination
+            currentPage={safePage}
+            totalItems={airframes.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={handlePageChange}
+            itemLabel="airframe"
+          />
+        </>
       )}
     </>
   );

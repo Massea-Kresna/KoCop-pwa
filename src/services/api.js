@@ -1,4 +1,5 @@
 import { buildNextSku } from "../constants/categories";
+import { queryCache } from "./queryCache";
 
 const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
@@ -23,20 +24,40 @@ async function parseJsonSafe(res) {
   return res.json().catch(() => ({}));
 }
 
+function resolveImageUrl(url) {
+  if (!url || typeof url !== "string") return url;
+  if (url.startsWith("/api/")) return `${BASE_URL}${url}`;
+  return url;
+}
+
+function normalizeComponent(item) {
+  if (!item) return item;
+  return { ...item, image_url: resolveImageUrl(item.image_url) };
+}
+
 export const api = {
-  async getComponents(category = "") {
+  fetchComponentsRaw: async (category = "") => {
     const query = category && category !== "All" ? `?category=${encodeURIComponent(category)}` : "";
     const res = await fetch(`${BASE_URL}/api/components${query}`);
     const json = await parseJsonSafe(res);
     if (!res.ok) throw new Error(json.message || `Gagal memuat data komponen (HTTP ${res.status})`);
-    return json.data;
+    return Array.isArray(json.data) ? json.data.map(normalizeComponent) : json.data;
   },
 
-  async getComponentById(id) {
+  getComponents(category = "", opts = {}) {
+    const cat = category || "All";
+    return queryCache.fetch(`components:${cat}`, () => this.fetchComponentsRaw(cat), opts);
+  },
+
+  fetchComponentByIdRaw: async (id) => {
     const res = await fetch(`${BASE_URL}/api/components/${id}`);
     const json = await parseJsonSafe(res);
     if (!res.ok) throw new Error(json.message || `Komponen tidak ditemukan (HTTP ${res.status})`);
-    return json.data;
+    return normalizeComponent(json.data);
+  },
+
+  getComponentById(id, opts = {}) {
+    return queryCache.fetch(`component:${id}`, () => this.fetchComponentByIdRaw(id), opts);
   },
 
   async getNextSku(category, name = "") {
@@ -55,18 +76,26 @@ export const api = {
     return buildNextSku(category, items, name);
   },
 
-  async getFlightLogs() {
+  fetchFlightLogsRaw: async () => {
     const res = await fetch(`${BASE_URL}/api/flight-logs`);
     const json = await parseJsonSafe(res);
     if (!res.ok) throw new Error(json.message || `Gagal memuat log uji terbang (HTTP ${res.status})`);
     return json.data;
   },
 
-  async getFlightLogById(id) {
+  getFlightLogs(opts = {}) {
+    return queryCache.fetch("flight-logs", () => this.fetchFlightLogsRaw(), opts);
+  },
+
+  fetchFlightLogByIdRaw: async (id) => {
     const res = await fetch(`${BASE_URL}/api/flight-logs/${id}`);
     const json = await parseJsonSafe(res);
     if (!res.ok) throw new Error(json.message || `Log uji terbang tidak ditemukan (HTTP ${res.status})`);
     return json.data;
+  },
+
+  getFlightLogById(id, opts = {}) {
+    return queryCache.fetch(`flight-log:${id}`, () => this.fetchFlightLogByIdRaw(id), opts);
   },
 
   async getNextMissionCode(year) {
@@ -106,55 +135,81 @@ export const api = {
   },
 
   // ---------------- CREATE / UPDATE / DELETE : Components ----------------
-  createComponent(payload) {
-    return request("/api/components", "POST", payload, "Gagal menambah komponen");
+  async createComponent(payload) {
+    const data = await request("/api/components", "POST", payload, "Gagal menambah komponen");
+    queryCache.invalidate(["components", "component", "airframes", "airframe"]);
+    return data;
   },
 
-  updateComponent(id, payload) {
-    return request(`/api/components/${id}`, "PUT", payload, "Gagal memperbarui komponen");
+  async updateComponent(id, payload) {
+    const data = await request(`/api/components/${id}`, "PUT", payload, "Gagal memperbarui komponen");
+    queryCache.invalidate(["components", "component", "airframes", "airframe"]);
+    return data;
   },
 
-  deleteComponent(id) {
-    return request(`/api/components/${id}`, "DELETE", null, "Gagal menghapus komponen");
+  async deleteComponent(id) {
+    const data = await request(`/api/components/${id}`, "DELETE", null, "Gagal menghapus komponen");
+    queryCache.invalidate(["components", "component", "airframes", "airframe"]);
+    return data;
   },
 
   // ---------------- CREATE / UPDATE / DELETE : Airframes ----------------
-  async getAirframes() {
+  fetchAirframesRaw: async () => {
     const res = await fetch(`${BASE_URL}/api/airframes`);
     const json = await parseJsonSafe(res);
     if (!res.ok) throw new Error(json.message || `Gagal memuat data airframe (HTTP ${res.status})`);
     return json.data;
   },
 
-  async getAirframeById(id) {
+  getAirframes(opts = {}) {
+    return queryCache.fetch("airframes", () => this.fetchAirframesRaw(), opts);
+  },
+
+  fetchAirframeByIdRaw: async (id) => {
     const res = await fetch(`${BASE_URL}/api/airframes/${id}`);
     const json = await parseJsonSafe(res);
     if (!res.ok) throw new Error(json.message || `Airframe tidak ditemukan (HTTP ${res.status})`);
     return json.data;
   },
 
-  createAirframe(payload) {
-    return request("/api/airframes", "POST", payload, "Gagal menambah airframe");
+  getAirframeById(id, opts = {}) {
+    return queryCache.fetch(`airframe:${id}`, () => this.fetchAirframeByIdRaw(id), opts);
   },
 
-  updateAirframe(id, payload) {
-    return request(`/api/airframes/${id}`, "PUT", payload, "Gagal memperbarui airframe");
+  async createAirframe(payload) {
+    const data = await request("/api/airframes", "POST", payload, "Gagal menambah airframe");
+    queryCache.invalidate(["airframes", "airframe", "components", "component"]);
+    return data;
   },
 
-  deleteAirframe(id) {
-    return request(`/api/airframes/${id}`, "DELETE", null, "Gagal menghapus airframe");
+  async updateAirframe(id, payload) {
+    const data = await request(`/api/airframes/${id}`, "PUT", payload, "Gagal memperbarui airframe");
+    queryCache.invalidate(["airframes", "airframe", "components", "component"]);
+    return data;
+  },
+
+  async deleteAirframe(id) {
+    const data = await request(`/api/airframes/${id}`, "DELETE", null, "Gagal menghapus airframe");
+    queryCache.invalidate(["airframes", "airframe", "components", "component"]);
+    return data;
   },
 
   // ---------------- CREATE / UPDATE / DELETE : Flight Logs ----------------
-  createFlightLog(payload) {
-    return request("/api/flight-logs", "POST", payload, "Gagal menambah log uji terbang");
+  async createFlightLog(payload) {
+    const data = await request("/api/flight-logs", "POST", payload, "Gagal menambah log uji terbang");
+    queryCache.invalidate(["flight-logs", "flight-log"]);
+    return data;
   },
 
-  updateFlightLog(id, payload) {
-    return request(`/api/flight-logs/${id}`, "PUT", payload, "Gagal memperbarui log uji terbang");
+  async updateFlightLog(id, payload) {
+    const data = await request(`/api/flight-logs/${id}`, "PUT", payload, "Gagal memperbarui log uji terbang");
+    queryCache.invalidate(["flight-logs", "flight-log"]);
+    return data;
   },
 
-  deleteFlightLog(id) {
-    return request(`/api/flight-logs/${id}`, "DELETE", null, "Gagal menghapus log uji terbang");
+  async deleteFlightLog(id) {
+    const data = await request(`/api/flight-logs/${id}`, "DELETE", null, "Gagal menghapus log uji terbang");
+    queryCache.invalidate(["flight-logs", "flight-log"]);
+    return data;
   },
 };

@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   Search,
@@ -13,41 +13,35 @@ import {
   Layers,
 } from "lucide-react";
 import { api } from "../services/api";
+import { useQuery } from "../hooks/useQuery";
 import { COMPONENT_CATEGORIES } from "../constants/categories";
+import Pagination from "../components/Pagination";
 
 const CATEGORIES = ["All", ...COMPONENT_CATEGORIES];
+const PAGE_SIZE = 8;
 
 export default function ComponentsPage() {
-  const [components, setComponents] = useState([]);
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [search, setSearch] = useState("");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [page, setPage] = useState(1);
+
+  const { data, loading, error } = useQuery(
+    `components:${selectedCategory}`,
+    () => api.fetchComponentsRaw(selectedCategory)
+  );
+
+  const components = useMemo(() => data || [], [data]);
 
   const handleCategoryChange = (cat) => {
     if (cat === selectedCategory) return;
-    setLoading(true);
-    setError("");
     setSelectedCategory(cat);
+    setPage(1);
   };
 
-  useEffect(() => {
-    let active = true;
-    api
-      .getComponents(selectedCategory)
-      .then((data) => {
-        if (active) setComponents(data);
-      })
-      .catch((err) => {
-        if (active) setError(err.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [selectedCategory]);
+  const handleSearchChange = (value) => {
+    setSearch(value);
+    setPage(1);
+  };
 
   const filteredComponents = useMemo(() => {
     if (!search.trim()) return components;
@@ -59,6 +53,14 @@ export default function ComponentsPage() {
         (item.category || "").toLowerCase().includes(q)
     );
   }, [components, search]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredComponents.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+
+  const paginatedComponents = useMemo(() => {
+    const start = (safePage - 1) * PAGE_SIZE;
+    return filteredComponents.slice(start, start + PAGE_SIZE);
+  }, [filteredComponents, safePage]);
 
   const stats = useMemo(() => {
     const readyCount = components.filter(
@@ -76,6 +78,11 @@ export default function ComponentsPage() {
       stock: totalStock,
     };
   }, [components]);
+
+  const handlePageChange = (nextPage) => {
+    setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   return (
     <>
@@ -143,7 +150,7 @@ export default function ComponentsPage() {
             type="search"
             placeholder="Cari nama, SKU, atau kategori…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => handleSearchChange(e.target.value)}
             className="adv-filter__input"
             aria-label="Cari komponen"
           />
@@ -196,52 +203,63 @@ export default function ComponentsPage() {
       )}
 
       {/* Grid penuh kiri ke kanan */}
-      {!loading && !error && filteredComponents.length > 0 && (
-        <ul className="catalog-grid">
-          {filteredComponents.map((item) => {
-            const isReady = item.condition_status === "Ready";
-            return (
-              <li key={item.id}>
-                <Link to={`/components/${item.id}`} className="catalog-card">
-                  <div className="catalog-card-media">
-                    <img
-                      className="catalog-card-img"
-                      src={
-                        item.image_url ||
-                        "https://images.unsplash.com/photo-1518770660439-4636190af475?w=480&q=75"
-                      }
-                      alt={item.name}
-                      loading="lazy"
-                    />
-                    <span
-                      className={`badge catalog-card-status-float ${
-                        isReady ? "badge--ok" : "badge--warn"
-                      }`}
-                    >
-                      {item.condition_status}
-                    </span>
-                  </div>
-
-                  <div className="catalog-card-body">
-                    <div className="catalog-card-top">
-                      <span className="card-sku">{item.sku}</span>
-                      <span className="type">{item.category}</span>
-                    </div>
-
-                    <h3 className="name">{item.name}</h3>
-
-                    <div className="catalog-card-footer">
-                      <span className="stock-chip">
-                        <Package size={12} /> {item.stock_qty} unit
+      {!loading && !error && paginatedComponents.length > 0 && (
+        <>
+          <ul className="catalog-grid">
+            {paginatedComponents.map((item) => {
+              const isReady = item.condition_status === "Ready";
+              return (
+                <li key={item.id}>
+                  <Link to={`/components/${item.id}`} className="catalog-card">
+                    <div className="catalog-card-media">
+                      <img
+                        className="catalog-card-img"
+                        src={
+                          item.image_url ||
+                          "https://images.unsplash.com/photo-1518770660439-4636190af475?w=480&q=75"
+                        }
+                        alt={item.name}
+                        loading="lazy"
+                        decoding="async"
+                      />
+                      <span
+                        className={`badge catalog-card-status-float ${
+                          isReady ? "badge--ok" : "badge--warn"
+                        }`}
+                      >
+                        {item.condition_status}
                       </span>
-                      <ChevronRight size={16} className="card-arrow" />
                     </div>
-                  </div>
-                </Link>
-              </li>
-            );
-          })}
-        </ul>
+
+                    <div className="catalog-card-body">
+                      <div className="catalog-card-top">
+                        <span className="card-sku">{item.sku}</span>
+                        <span className="type">{item.category}</span>
+                      </div>
+
+                      <h3 className="name">{item.name}</h3>
+
+                      <div className="catalog-card-footer">
+                        <span className="stock-chip">
+                          <Package size={12} /> {item.stock_qty} unit
+                        </span>
+                        <ChevronRight size={16} className="card-arrow" />
+                      </div>
+                    </div>
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+
+          <Pagination
+            currentPage={safePage}
+            totalItems={filteredComponents.length}
+            pageSize={PAGE_SIZE}
+            onPageChange={handlePageChange}
+            itemLabel="komponen"
+          />
+        </>
       )}
     </>
   );

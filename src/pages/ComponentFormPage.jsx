@@ -20,7 +20,7 @@ const EMPTY_FORM = {
 };
 
 // Kompresi gambar di sisi klien agar ringan disimpan & cepat dimuat di mobile
-function compressImageFile(file, maxDim = 900, quality = 0.8) {
+function compressImageFile(file, maxDim = 720, quality = 0.72) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Gagal membaca file gambar."));
@@ -43,6 +43,11 @@ function compressImageFile(file, maxDim = 900, quality = 0.8) {
         canvas.height = height;
         const ctx = canvas.getContext("2d");
         ctx.drawImage(img, 0, 0, width, height);
+        const webp = canvas.toDataURL("image/webp", quality);
+        if (webp.startsWith("data:image/webp")) {
+          resolve(webp);
+          return;
+        }
         const mime = file.type === "image/png" ? "image/png" : "image/jpeg";
         resolve(canvas.toDataURL(mime, quality));
       };
