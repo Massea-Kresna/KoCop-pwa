@@ -148,12 +148,12 @@ export default function AirframeFormPage() {
           notify(`Gagal menyimpan airframe: ${err.message}`, "error")
         );
     } else {
+      // Create: tetap di list supaya tidak blank (ID belum ada di cache)
       navigate("/airframes", { replace: true });
       api.createAirframe(payload)
-        .then((saved) => {
-          notify(`Airframe "${payload.name}" berhasil ditambahkan & stok katalog diperbarui.`);
-          navigate(`/airframes/${saved.id}`, { replace: true });
-        })
+        .then(() =>
+          notify(`Airframe "${payload.name}" berhasil ditambahkan & stok katalog diperbarui.`)
+        )
         .catch((err) =>
           notify(`Gagal menambah airframe: ${err.message}`, "error")
         );

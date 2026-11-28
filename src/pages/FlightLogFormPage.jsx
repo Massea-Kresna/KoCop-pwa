@@ -136,12 +136,12 @@ export default function FlightLogFormPage() {
           notify(`Gagal menyimpan: ${err.message}`, "error")
         );
     } else {
+      // Create: tetap di list supaya tidak blank (ID belum ada di cache)
       navigate("/flight-logs", { replace: true });
       api.createFlightLog(payload)
-        .then((saved) => {
-          notify(`Log uji terbang ${payload.mission_code} berhasil dicatat.`);
-          navigate(`/flight-logs/${saved.id}`, { replace: true });
-        })
+        .then(() =>
+          notify(`Log uji terbang ${payload.mission_code} berhasil dicatat.`)
+        )
         .catch((err) =>
           notify(`Gagal mencatat log: ${err.message}`, "error")
         );

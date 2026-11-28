@@ -203,13 +203,13 @@ export default function ComponentFormPage() {
           notify(`Gagal menyimpan: ${err.message}`, "error")
         );
     } else {
+      // Create: navigate ke list, toast setelah selesai. Tidak redirect ke detail
+      // supaya tidak blank saat data belum ada di cache.
       navigate("/components", { replace: true });
       api.createComponent(payload)
-        .then((saved) => {
-          notify(`Komponen "${payload.name}" berhasil ditambahkan.`);
-          // Pindah ke detail halaman baru setelah ID tersedia
-          navigate(`/components/${saved.id}`, { replace: true });
-        })
+        .then(() =>
+          notify(`Komponen "${payload.name}" berhasil ditambahkan.`)
+        )
         .catch((err) =>
           notify(`Gagal menambah komponen: ${err.message}`, "error")
         );
