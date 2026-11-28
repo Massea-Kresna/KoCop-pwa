@@ -2,7 +2,12 @@ import { useEffect, useState, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Save, AlertCircle, Upload, X, Image as ImageIcon, RefreshCw } from "lucide-react";
 import { api } from "../services/api";
-import { COMPONENT_CATEGORIES, buildNextSku } from "../constants/categories";
+import { queryCache } from "../services/queryCache";
+import {
+  COMPONENT_CATEGORIES,
+  buildNextSku,
+  getEffectiveConditionStatus,
+} from "../constants/categories";
 import { useToast } from "../components/ToastContext";
 
 // Sesuaikan daftar ini dengan nilai yang diizinkan di tabel `components` (kalau ada CHECK constraint)
@@ -87,7 +92,10 @@ export default function ComponentFormPage() {
           name: data.name ?? "",
           category: data.category ?? CATEGORIES[0],
           stock_qty: data.stock_qty ?? 0,
-          condition_status: data.condition_status ?? CONDITIONS[0],
+          condition_status: getEffectiveConditionStatus(
+            data.stock_qty,
+            data.condition_status
+          ),
           specifications: data.specifications ?? "",
           image_url: data.image_url ?? "",
         })
@@ -133,6 +141,22 @@ export default function ComponentFormPage() {
     if (name === "category" && !isEdit) {
       setSkuManual(false);
       setSkuLoading(true);
+    }
+    if (name === "stock_qty") {
+      const qty = Math.max(0, Number(value) || 0);
+      setForm((prev) => ({
+        ...prev,
+        stock_qty: value,
+        condition_status:
+          qty <= 0
+            ? "Stok Kosong"
+            : prev.condition_status === "Stok Kosong" ||
+                prev.condition_status === "Stok Habis" ||
+                Number(prev.stock_qty) <= 0
+              ? "Ready"
+              : prev.condition_status,
+      }));
+      return;
     }
     setForm((prev) => ({ ...prev, [name]: value }));
   };
@@ -182,18 +206,40 @@ export default function ComponentFormPage() {
     // Field opsional: saat edit kirim "" supaya bisa dikosongkan, saat tambah kirim null
     const optional = (v) => v.trim() || (isEdit ? "" : null);
 
+    const normalizedQty = Math.max(0, Number(form.stock_qty) || 0);
+    const normalizedStatus = getEffectiveConditionStatus(
+      normalizedQty,
+      form.condition_status
+    );
+
     const payload = {
       sku: form.sku.trim(),
       name: form.name.trim(),
       category: form.category,
-      stock_qty: Number(form.stock_qty) || 0,
-      condition_status: form.condition_status,
+      stock_qty: normalizedQty,
+      condition_status: normalizedStatus,
       specifications: optional(form.specifications),
       image_url: optional(form.image_url),
     };
 
-    // Optimistic navigate: langsung pindah halaman, API jalan di background
+    // Optimistic cache update & navigate: UI langsung akurat, lalu auto-refresh setelah API selesai
     if (isEdit) {
+      const cachedItem = queryCache.get(`component:${id}`)?.data;
+      if (cachedItem) {
+        queryCache.set(`component:${id}`, { ...cachedItem, ...payload });
+      }
+      const listKeys = ["components:All", `components:${payload.category}`];
+      for (const lk of listKeys) {
+        const listEntry = queryCache.get(lk)?.data;
+        if (Array.isArray(listEntry)) {
+          queryCache.set(
+            lk,
+            listEntry.map((c) =>
+              String(c.id) === String(id) ? { ...c, ...payload } : c
+            )
+          );
+        }
+      }
       navigate(`/components/${id}`, { replace: true });
       api.updateComponent(id, payload)
         .then(() =>
@@ -303,16 +349,29 @@ export default function ComponentFormPage() {
                 <div className="field">
                   <label htmlFor="condition_status">Status Kesiapan</label>
                   <select
+                    id="condition_status"
                     name="condition_status"
-                    value={Number(form.stock_qty) <= 0 ? "Stok Habis" : form.condition_status}
+                    value={
+                      Number(form.stock_qty) <= 0
+                        ? "Stok Kosong"
+                        : getEffectiveConditionStatus(form.stock_qty, form.condition_status)
+                    }
                     disabled={Number(form.stock_qty) <= 0}
                     onChange={(e) =>
                       setForm((prev) => ({ ...prev, condition_status: e.target.value }))
                     }
                   >
-                    <option value="Ready">Ready</option>
-                    <option value="Maintenance">Maintenance</option>
-                    <option value="Stok Habis">Stok Habis</option>
+                    {withCurrent(CONDITIONS, Number(form.stock_qty) <= 0 ? "Stok Kosong" : form.condition_status)
+                      .filter((c) => c !== "Stok Habis")
+                      .map((c) => (
+                        <option
+                          key={c}
+                          value={c}
+                          disabled={Number(form.stock_qty) > 0 && c === "Stok Kosong"}
+                        >
+                          {c}
+                        </option>
+                      ))}
                   </select>
                 </div>
 

@@ -14,7 +14,10 @@ import {
 } from "lucide-react";
 import { api } from "../services/api";
 import { useQuery } from "../hooks/useQuery";
-import { COMPONENT_CATEGORIES } from "../constants/categories";
+import {
+  COMPONENT_CATEGORIES,
+  getEffectiveConditionStatus,
+} from "../constants/categories";
 import Pagination from "../components/Pagination";
 
 const CATEGORIES = ["All", ...COMPONENT_CATEGORIES];
@@ -81,7 +84,7 @@ export default function ComponentsPage() {
 
   const stats = useMemo(() => {
     const readyCount = components.filter(
-      (c) => c.condition_status === "Ready"
+      (c) => getEffectiveConditionStatus(c.stock_qty, c.condition_status) === "Ready"
     ).length;
     const maintCount = components.length - readyCount;
     const totalStock = components.reduce(
@@ -224,7 +227,11 @@ export default function ComponentsPage() {
         <>
           <ul className="catalog-grid">
             {paginatedComponents.map((item, idx) => {
-              const isReady = item.condition_status === "Ready";
+              const effectiveStatus = getEffectiveConditionStatus(
+                item.stock_qty,
+                item.condition_status
+              );
+              const isReady = effectiveStatus === "Ready";
               return (
                 <li key={item.id}>
                   <Link to={`/components/${item.id}`} className="catalog-card">
@@ -244,7 +251,7 @@ export default function ComponentsPage() {
                         className={`badge catalog-card-status-float ${isReady ? "badge--ok" : "badge--warn"
                           }`}
                       >
-                        {item.condition_status}
+                        {effectiveStatus}
                       </span>
                     </div>
 

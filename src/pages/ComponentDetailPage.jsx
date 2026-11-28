@@ -14,6 +14,7 @@ import {
 import { api } from "../services/api";
 import { queryCache } from "../services/queryCache";
 import { useQuery } from "../hooks/useQuery";
+import { getEffectiveConditionStatus } from "../constants/categories";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/ToastContext";
 
@@ -116,7 +117,11 @@ export default function ComponentDetailPage() {
       </div>
     );
 
-  const isReady = item.condition_status === "Ready";
+  const effectiveStatus = getEffectiveConditionStatus(
+    item.stock_qty,
+    item.condition_status
+  );
+  const isReady = effectiveStatus === "Ready";
 
   return (
     <div className="detail">
@@ -188,7 +193,7 @@ export default function ComponentDetailPage() {
                 <span
                   className={`badge ${isReady ? "badge--ok" : "badge--warn"}`}
                 >
-                  {item.condition_status}
+                  {effectiveStatus}
                 </span>
                 <span className="stock-chip">
                   <Package size={13} /> {item.stock_qty} unit
@@ -216,7 +221,7 @@ export default function ComponentDetailPage() {
               <li>
                 <span className="detail-specs-label">Status Kesiapan</span>
                 <span className="detail-specs-val">
-                  {item.condition_status}
+                  {effectiveStatus}
                 </span>
               </li>
             </ul>

@@ -84,6 +84,20 @@ export function getCategoryLimit(airframeType, category) {
   return typeLimits[category] || { min: 0, max: 2 };
 }
 
+/** Sinkronkan status kesiapan berdasarkan jumlah stok */
+export function getEffectiveConditionStatus(stockQty, conditionStatus) {
+  const qty = Number(stockQty) || 0;
+  if (qty <= 0) return "Stok Kosong";
+  if (
+    !conditionStatus ||
+    conditionStatus === "Stok Kosong" ||
+    conditionStatus === "Stok Habis"
+  ) {
+    return "Ready";
+  }
+  return conditionStatus;
+}
+
 export const CATEGORY_SKU_PREFIX = {
   "Flight Controller": "FC",
   "Companion Computer": "CC",

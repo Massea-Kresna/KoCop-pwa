@@ -2,7 +2,11 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Save, AlertCircle, Plus, Trash2, Info } from "lucide-react";
 import { api } from "../services/api";
-import { COMPONENT_CATEGORIES, getCategoryLimit } from "../constants/categories";
+import {
+  COMPONENT_CATEGORIES,
+  getCategoryLimit,
+  getEffectiveConditionStatus,
+} from "../constants/categories";
 import { useToast } from "../components/ToastContext";
 
 const AIRFRAME_TYPES = ["Quadcopter", "Hexacopter", "VTOL", "Fixed Wing", "FPV", "Other"];
@@ -150,12 +154,18 @@ export default function AirframeFormPage() {
 
     for (const row of validComponents) {
       const comp = catalog.find((c) => c.id === row.component_id);
-      if (comp && comp.condition_status !== "Ready") {
-        setError(
-          `Komponen "${comp.name}" berstatus ${comp.condition_status} dan tidak dapat dipasang ke airframe.`
+      if (comp) {
+        const effectiveStatus = getEffectiveConditionStatus(
+          comp.stock_qty,
+          comp.condition_status
         );
-        setSaving(false);
-        return;
+        if (effectiveStatus !== "Ready") {
+          setError(
+            `Komponen "${comp.name}" berstatus ${effectiveStatus} dan tidak dapat dipasang ke airframe.`
+          );
+          setSaving(false);
+          return;
+        }
       }
     }
 
@@ -372,14 +382,18 @@ export default function AirframeFormPage() {
                             const available =
                               (Number(c.stock_qty) || 0) +
                               (originalQtyByComp[c.id] || 0);
-                            const notReady = c.condition_status !== "Ready";
+                            const effectiveStatus = getEffectiveConditionStatus(
+                              available,
+                              c.condition_status
+                            );
+                            const notReady = effectiveStatus !== "Ready";
                             return (
                               <option
                                 key={c.id}
                                 value={c.id}
                                 disabled={(available <= 0 || notReady) && row.component_id !== c.id}
                               >
-                                {c.sku} · {c.name} ({notReady ? `${c.condition_status} · ` : ""}Stok: {available})
+                                {c.sku} · {c.name} ({notReady ? `${effectiveStatus} · ` : ""}Stok: {available})
                               </option>
                             );
                           })}
