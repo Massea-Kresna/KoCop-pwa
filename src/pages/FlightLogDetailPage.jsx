@@ -92,6 +92,7 @@ export default function FlightLogDetailPage() {
         <div className="detail-actions">
           <Link
             to={`/flight-logs/${log.id}/edit`}
+            state={{ fromDetail: true }}
             className="btn btn--outline btn--sm"
           >
             <Pencil size={14} /> Edit

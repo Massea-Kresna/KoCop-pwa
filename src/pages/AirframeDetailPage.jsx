@@ -95,6 +95,7 @@ export default function AirframeDetailPage() {
         <div className="detail-actions">
           <Link
             to={`/airframes/${airframe.id}/edit`}
+            state={{ fromDetail: true }}
             className="btn btn--outline btn--sm"
           >
             <Pencil size={14} /> Edit

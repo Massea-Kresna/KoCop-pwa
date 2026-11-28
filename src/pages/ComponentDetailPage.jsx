@@ -133,6 +133,7 @@ export default function ComponentDetailPage() {
         <div className="detail-actions">
           <Link
             to={`/components/${item.id}/edit`}
+            state={{ fromDetail: true }}
             className="btn btn--outline btn--sm"
           >
             <Pencil size={14} /> Edit

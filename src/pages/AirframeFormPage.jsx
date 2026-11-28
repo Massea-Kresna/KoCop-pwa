@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Save, AlertCircle, Plus, Trash2, Info } from "lucide-react";
 import { api } from "../services/api";
 import {
@@ -23,6 +23,7 @@ export default function AirframeFormPage() {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const location = useLocation();
   const { notify } = useToast();
 
   const [form, setForm] = useState(EMPTY_FORM);
@@ -205,7 +206,11 @@ export default function AirframeFormPage() {
     // Navigasi optimis ke list, API jalan di background.
     // Jika gagal, toast error muncul & cache akan di-refresh saat user buka halaman.
     if (isEdit) {
-      navigate(`/airframes/${id}`, { replace: true });
+      if (location.state?.fromDetail) {
+        navigate(-1);
+      } else {
+        navigate(`/airframes/${id}`, { replace: true });
+      }
       api.updateAirframe(id, payload)
         .then(() =>
           notify(`Perubahan airframe "${payload.name}" berhasil disimpan & stok disinkronkan.`)

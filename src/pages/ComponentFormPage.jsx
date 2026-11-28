@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Save, AlertCircle, Upload, X, Image as ImageIcon, RefreshCw } from "lucide-react";
 import { api } from "../services/api";
 import { queryCache } from "../services/queryCache";
@@ -67,6 +67,7 @@ export default function ComponentFormPage() {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const location = useLocation();
   const fileInputRef = useRef(null);
   const { notify } = useToast();
 
@@ -240,7 +241,11 @@ export default function ComponentFormPage() {
           );
         }
       }
-      navigate(`/components/${id}`, { replace: true });
+      if (location.state?.fromDetail) {
+        navigate(-1);
+      } else {
+        navigate(`/components/${id}`, { replace: true });
+      }
       api.updateComponent(id, payload)
         .then(() =>
           notify(`Perubahan komponen "${payload.name}" berhasil disimpan.`)

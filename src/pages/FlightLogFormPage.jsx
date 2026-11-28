@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Save, AlertCircle } from "lucide-react";
 import { api } from "../services/api";
 import { useToast } from "../components/ToastContext";
@@ -31,6 +31,7 @@ export default function FlightLogFormPage() {
   const { id } = useParams();
   const isEdit = Boolean(id);
   const navigate = useNavigate();
+  const location = useLocation();
   const { notify } = useToast();
 
   const [form, setForm] = useState(EMPTY_FORM);
@@ -127,7 +128,11 @@ export default function FlightLogFormPage() {
 
     // Optimistic navigate: langsung pindah halaman, API jalan di background
     if (isEdit) {
-      navigate(`/flight-logs/${id}`, { replace: true });
+      if (location.state?.fromDetail) {
+        navigate(-1);
+      } else {
+        navigate(`/flight-logs/${id}`, { replace: true });
+      }
       api.updateFlightLog(id, payload)
         .then(() =>
           notify(`Perubahan log uji terbang ${payload.mission_code} berhasil disimpan.`)
