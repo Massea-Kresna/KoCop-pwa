@@ -241,9 +241,8 @@ export default function ComponentsPage() {
                         decoding="async"
                       />
                       <span
-                        className={`badge catalog-card-status-float ${
-                          isReady ? "badge--ok" : "badge--warn"
-                        }`}
+                        className={`badge catalog-card-status-float ${isReady ? "badge--ok" : "badge--warn"
+                          }`}
                       >
                         {item.condition_status}
                       </span>

@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import { ArrowLeft, Save, AlertCircle, Plus, Trash2, Info } from "lucide-react";
 import { api } from "../services/api";
-import { COMPONENT_CATEGORIES } from "../constants/categories";
+import { COMPONENT_CATEGORIES, getCategoryLimit } from "../constants/categories";
 import { useToast } from "../components/ToastContext";
 
 const AIRFRAME_TYPES = ["Quadcopter", "Hexacopter", "VTOL", "Fixed Wing", "FPV", "Other"];
@@ -81,10 +81,24 @@ export default function AirframeFormPage() {
         if (field === "role") {
           const selectedComp = catalog.find((c) => c.id === row.component_id);
           const keepComp = selectedComp && selectedComp.category === value;
+          const roleLimit = getCategoryLimit(form.airframe_type, value);
+          const otherUsed = prev.reduce(
+            (sum, r, idx) =>
+              idx !== index && r.role === value
+                ? sum + Math.max(1, Number.parseInt(r.qty, 10) || 1)
+                : sum,
+            0
+          );
+          const maxAllowed = Math.max(1, roleLimit.max - otherUsed);
+          const clampedQty = Math.min(
+            Math.max(1, Number.parseInt(row.qty, 10) || 1),
+            maxAllowed
+          );
           return {
             ...row,
             role: value,
             component_id: keepComp ? row.component_id : "",
+            qty: clampedQty,
           };
         }
         return { ...row, [field]: value };
@@ -92,10 +106,28 @@ export default function AirframeFormPage() {
     );
   };
 
+  // Hitung total unit per kategori (bukan hanya jumlah baris)
+  const countByRole = {};
+  for (const row of items) {
+    const qty = Math.max(1, Number.parseInt(row.qty, 10) || 1);
+    countByRole[row.role] = (countByRole[row.role] || 0) + qty;
+  }
+
+  /** Cek apakah role masih boleh ditambah berdasarkan tipe airframe */
+  const canAddRole = (role) => {
+    const limit = getCategoryLimit(form.airframe_type, role);
+    return (countByRole[role] || 0) < limit.max;
+  };
+
+  /** Ambil kategori yang masih punya sisa slot */
+  const availableRoles = COMPONENT_CATEGORIES.filter((cat) => canAddRole(cat));
+
   const handleAddRow = () => {
+    if (availableRoles.length === 0) return;
+    // Default ke kategori pertama yang masih ada slot
     setItems((prev) => [
       ...prev,
-      { role: COMPONENT_CATEGORIES[0], component_id: "", qty: 1 },
+      { role: availableRoles[0], component_id: "", qty: 1 },
     ]);
   };
 
@@ -121,6 +153,30 @@ export default function AirframeFormPage() {
       if (comp && comp.condition_status !== "Ready") {
         setError(
           `Komponen "${comp.name}" berstatus ${comp.condition_status} dan tidak dapat dipasang ke airframe.`
+        );
+        setSaving(false);
+        return;
+      }
+    }
+
+    // Validasi jumlah unit per kategori sesuai tipe airframe
+    const qtyByRole = {};
+    for (const row of validComponents) {
+      qtyByRole[row.role] = (qtyByRole[row.role] || 0) + row.qty;
+    }
+    for (const cat of COMPONENT_CATEGORIES) {
+      const limit = getCategoryLimit(form.airframe_type, cat);
+      const count = qtyByRole[cat] || 0;
+      if (form.status === "Active" && count < limit.min) {
+        setError(
+          `${form.airframe_type} berstatus Active membutuhkan minimal ${limit.min} unit ${cat}, baru ada ${count}.`
+        );
+        setSaving(false);
+        return;
+      }
+      if (count > limit.max) {
+        setError(
+          `${form.airframe_type} hanya mendukung maksimal ${limit.max} unit ${cat}, terpasang ${count}.`
         );
         setSaving(false);
         return;
@@ -248,15 +304,20 @@ export default function AirframeFormPage() {
               <div>
                 <h3>Komponen yang Dipakai</h3>
                 <p className="af-builder-hint">
-                  <Info size={14} /> Stok komponen di katalog otomatis berkurang sesuai jumlah yang dipakai.
+                  <Info size={14} /> Stok komponen otomatis berkurang. Jumlah slot
+                  menyesuaikan tipe airframe ({form.airframe_type}).
                 </p>
               </div>
               <button
                 type="button"
                 className="btn btn--outline btn--sm"
                 onClick={handleAddRow}
+                disabled={availableRoles.length === 0}
               >
-                <Plus size={14} /> Tambah Komponen
+                <Plus size={14} />{" "}
+                {availableRoles.length === 0
+                  ? "Semua slot terisi"
+                  : "Tambah Komponen"}
               </button>
             </div>
 
@@ -279,11 +340,17 @@ export default function AirframeFormPage() {
                           value={row.role}
                           onChange={(e) => handleItemChange(idx, "role", e.target.value)}
                         >
-                          {COMPONENT_CATEGORIES.map((cat) => (
-                            <option key={cat} value={cat}>
-                              {cat}
-                            </option>
-                          ))}
+                          {COMPONENT_CATEGORIES.map((cat) => {
+                            const limit = getCategoryLimit(form.airframe_type, cat);
+                            const used = countByRole[cat] || 0;
+                            // Izinkan kategori saat ini (row.role) + yang belum penuh
+                            const full = cat !== row.role && used >= limit.max;
+                            return (
+                              <option key={cat} value={cat} disabled={full}>
+                                {cat} ({used}/{limit.max})
+                              </option>
+                            );
+                          })}
                         </select>
                       </div>
 
@@ -325,6 +392,12 @@ export default function AirframeFormPage() {
                           id={`qty-${idx}`}
                           type="number"
                           min="1"
+                          max={Math.max(
+                            1,
+                            getCategoryLimit(form.airframe_type, row.role).max -
+                              ((countByRole[row.role] || 0) -
+                                Math.max(1, Number.parseInt(row.qty, 10) || 1))
+                          )}
                           step="1"
                           value={row.qty}
                           onChange={(e) => handleItemChange(idx, "qty", e.target.value)}

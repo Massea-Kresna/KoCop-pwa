@@ -1,5 +1,5 @@
 const STORAGE_PREFIX = "kocop_cache:";
-const MAX_AGE = 24 * 60 * 60 * 1000; // 24 jam
+const MAX_AGE = 24 * 60 * 60 * 1000;
 const memoryCache = new Map();
 const subscribers = new Map();
 const inflightRequests = new Map();
@@ -40,7 +40,7 @@ export const queryCache = {
     try {
       localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(entry));
     } catch {
-      // Abaikan jika kuota localStorage penuh
+      // Abaikan jika kuota storage penuh
     }
     notify(key);
   },
@@ -93,16 +93,26 @@ export const queryCache = {
         }
       }
     } catch {
-      // Abaikan error akses storage
+      // Abaikan error storage
     }
 
     keysToInvalidate.forEach((key) => {
-      memoryCache.delete(key);
+      // Tandai stale (timestamp = 0) alih-alih hapus.
+      // Data lama tetap tampil di UI sambil fetch ulang di background.
+      const entry = memoryCache.get(key);
+      if (entry) {
+        entry.timestamp = 0;
+      }
       inflightRequests.delete(key);
       try {
-        localStorage.removeItem(STORAGE_PREFIX + key);
+        const raw = localStorage.getItem(STORAGE_PREFIX + key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          parsed.timestamp = 0;
+          localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(parsed));
+        }
       } catch {
-        // Abaikan error hapus storage
+        // Abaikan error storage
       }
       notify(key);
     });

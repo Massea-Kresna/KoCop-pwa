@@ -53,17 +53,17 @@ export default function ComponentDetailPage() {
       backendAirframes.length > 0
         ? backendAirframes
         : allAirframes.flatMap((af) =>
-            (af.components || [])
-              .filter((c) => c.component_id === id)
-              .map((c) => ({
-                id: af.id,
-                name: af.name,
-                airframe_type: af.airframe_type,
-                status: af.status,
-                role: c.role,
-                qty: c.qty,
-              }))
-          );
+          (af.components || [])
+            .filter((c) => c.component_id === id)
+            .map((c) => ({
+              id: af.id,
+              name: af.name,
+              airframe_type: af.airframe_type,
+              status: af.status,
+              role: c.role,
+              qty: c.qty,
+            }))
+        );
     return { ...rawItem, airframes: derivedAirframes };
   }, [rawItem, airframesData, id]);
 

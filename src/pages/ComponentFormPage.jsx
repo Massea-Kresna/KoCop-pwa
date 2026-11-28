@@ -145,7 +145,7 @@ export default function ComponentFormPage() {
       .then((nextSku) => {
         if (nextSku) setForm((prev) => ({ ...prev, sku: nextSku }));
       })
-      .catch(() => {})
+      .catch(() => { })
       .finally(() => setSkuLoading(false));
   };
 
@@ -303,14 +303,16 @@ export default function ComponentFormPage() {
                 <div className="field">
                   <label htmlFor="condition_status">Status Kesiapan</label>
                   <select
-                    id="condition_status"
                     name="condition_status"
-                    value={form.condition_status}
-                    onChange={handleChange}
+                    value={Number(form.stock_qty) <= 0 ? "Stok Habis" : form.condition_status}
+                    disabled={Number(form.stock_qty) <= 0}
+                    onChange={(e) =>
+                      setForm((prev) => ({ ...prev, condition_status: e.target.value }))
+                    }
                   >
-                    {withCurrent(CONDITIONS, form.condition_status).map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
+                    <option value="Ready">Ready</option>
+                    <option value="Maintenance">Maintenance</option>
+                    <option value="Stok Habis">Stok Habis</option>
                   </select>
                 </div>
 
