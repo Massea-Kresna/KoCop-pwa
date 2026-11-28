@@ -122,24 +122,35 @@ export const queryCache = {
     const list = Array.isArray(prefixes) ? prefixes : [prefixes];
     const matches = (key) => list.some((p) => key === p || key.startsWith(`${p}:`));
 
+    // Tandai stale (updatedAt = 0) alih-alih hapus.
+    // Data lama tetap tampil di UI, tapi fetch() berikutnya akan ambil data baru dari server.
     for (const key of Array.from(memoryCache.keys())) {
       if (matches(key)) {
-        memoryCache.delete(key);
-        notify(key, null);
+        const entry = memoryCache.get(key);
+        if (entry) {
+          entry.updatedAt = 0;
+        }
       }
     }
 
     try {
-      const toRemove = [];
       for (let i = 0; i < localStorage.length; i++) {
         const fullKey = localStorage.key(i);
         if (fullKey && fullKey.startsWith(STORAGE_PREFIX)) {
           const shortKey = fullKey.slice(STORAGE_PREFIX.length);
-          if (matches(shortKey)) toRemove.push(fullKey);
+          if (matches(shortKey)) {
+            try {
+              const raw = localStorage.getItem(fullKey);
+              if (raw) {
+                const parsed = JSON.parse(raw);
+                parsed.updatedAt = 0;
+                localStorage.setItem(fullKey, JSON.stringify(parsed));
+              }
+            } catch {
+              localStorage.removeItem(fullKey);
+            }
+          }
         }
-      }
-      for (const fullKey of toRemove) {
-        localStorage.removeItem(fullKey);
       }
     } catch {
       // Abaikan error storage
