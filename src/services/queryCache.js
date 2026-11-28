@@ -88,6 +88,12 @@ export const queryCache = {
     return Date.now() - entry.updatedAt > staleTime;
   },
 
+  findInList(listKey, id) {
+    const cached = this.get(listKey);
+    if (!cached || !Array.isArray(cached.data)) return null;
+    return cached.data.find((entry) => String(entry.id) === String(id)) || null;
+  },
+
   async fetch(key, fetcher, { staleTime = DEFAULT_STALE_TIME, force = false } = {}) {
     const cached = this.get(key);
     if (!force && cached && !this.isStale(cached, staleTime)) {

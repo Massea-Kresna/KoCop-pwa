@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -11,6 +11,8 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { api } from "../services/api";
+import { queryCache } from "../services/queryCache";
+import { useQuery } from "../hooks/useQuery";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/ToastContext";
 
@@ -24,20 +26,22 @@ export default function AirframeDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { notify } = useToast();
-  const [airframe, setAirframe] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState("");
 
-  useEffect(() => {
-    api
-      .getAirframeById(id)
-      .then((data) => setAirframe(data))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [id]);
+  const initialAirframe = useMemo(
+    () => queryCache.findInList("airframes", id),
+    [id]
+  );
+
+  const {
+    data: airframe,
+    loading,
+    error,
+  } = useQuery(`airframe:${id}`, () => api.fetchAirframeByIdRaw(id), {
+    initialData: initialAirframe,
+  });
 
   const handleDelete = async () => {
     setDeleting(true);

@@ -1,7 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { queryCache } from "../services/queryCache";
 
-export function useQuery(key, fetcher, { staleTime = 30_000, enabled = true } = {}) {
+export function useQuery(
+  key,
+  fetcher,
+  { staleTime = 30_000, enabled = true, initialData = null } = {}
+) {
   const fetcherRef = useRef(fetcher);
 
   useEffect(() => {
@@ -12,7 +16,7 @@ export function useQuery(key, fetcher, { staleTime = 30_000, enabled = true } = 
     const cached = enabled ? queryCache.get(key) : null;
     return {
       key,
-      data: cached ? cached.data : null,
+      data: cached ? cached.data : initialData,
       error: "",
       fetching: false,
     };
@@ -24,7 +28,7 @@ export function useQuery(key, fetcher, { staleTime = 30_000, enabled = true } = 
       ? state.data
       : cachedForKey
         ? cachedForKey.data
-        : null;
+        : initialData;
   const activeError = state.key === key ? state.error : "";
   const hasData = activeData !== null;
   const loading = enabled && !hasData && !activeError;

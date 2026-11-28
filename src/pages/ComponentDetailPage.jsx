@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -12,6 +12,8 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { api } from "../services/api";
+import { queryCache } from "../services/queryCache";
+import { useQuery } from "../hooks/useQuery";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/ToastContext";
 
@@ -19,13 +21,51 @@ export default function ComponentDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { notify } = useToast();
-  const [item, setItem] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState("");
   const [blockingAirframes, setBlockingAirframes] = useState([]);
+
+  const initialComponent = useMemo(
+    () => queryCache.findInList("components:All", id),
+    [id]
+  );
+
+  const {
+    data: rawItem,
+    loading,
+    error,
+  } = useQuery(`component:${id}`, () => api.fetchComponentByIdRaw(id), {
+    initialData: initialComponent,
+  });
+
+  const { data: airframesData } = useQuery("airframes", () =>
+    api.fetchAirframesRaw()
+  );
+
+  const item = useMemo(() => {
+    if (!rawItem) return null;
+    const backendAirframes = Array.isArray(rawItem.airframes)
+      ? rawItem.airframes
+      : [];
+    const allAirframes = Array.isArray(airframesData) ? airframesData : [];
+    const derivedAirframes =
+      backendAirframes.length > 0
+        ? backendAirframes
+        : allAirframes.flatMap((af) =>
+            (af.components || [])
+              .filter((c) => c.component_id === id)
+              .map((c) => ({
+                id: af.id,
+                name: af.name,
+                airframe_type: af.airframe_type,
+                status: af.status,
+                role: c.role,
+                qty: c.qty,
+              }))
+          );
+    return { ...rawItem, airframes: derivedAirframes };
+  }, [rawItem, airframesData, id]);
 
   const handleDelete = async () => {
     const usedIn = item?.airframes || [];
@@ -51,35 +91,6 @@ export default function ComponentDetailPage() {
       setDeleting(false);
     }
   };
-
-  useEffect(() => {
-    Promise.all([api.getComponentById(id), api.getAirframes().catch(() => [])])
-      .then(([data, allAirframes]) => {
-        if (!data) {
-          setItem(null);
-          return;
-        }
-        const backendAirframes = Array.isArray(data.airframes) ? data.airframes : [];
-        const derivedAirframes =
-          backendAirframes.length > 0
-            ? backendAirframes
-            : allAirframes.flatMap((af) =>
-                (af.components || [])
-                  .filter((c) => c.component_id === id)
-                  .map((c) => ({
-                    id: af.id,
-                    name: af.name,
-                    airframe_type: af.airframe_type,
-                    status: af.status,
-                    role: c.role,
-                    qty: c.qty,
-                  }))
-              );
-        setItem({ ...data, airframes: derivedAirframes });
-      })
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [id]);
 
   if (loading)
     return (

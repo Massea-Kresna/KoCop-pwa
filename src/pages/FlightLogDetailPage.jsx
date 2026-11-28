@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useMemo, useState } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -13,6 +13,8 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "../services/api";
+import { queryCache } from "../services/queryCache";
+import { useQuery } from "../hooks/useQuery";
 import ConfirmDialog from "../components/ConfirmDialog";
 import { useToast } from "../components/ToastContext";
 
@@ -26,12 +28,22 @@ export default function FlightLogDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { notify } = useToast();
-  const [log, setLog] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [actionError, setActionError] = useState("");
+
+  const initialLog = useMemo(
+    () => queryCache.findInList("flight-logs", id),
+    [id]
+  );
+
+  const {
+    data: log,
+    loading,
+    error,
+  } = useQuery(`flight-log:${id}`, () => api.fetchFlightLogByIdRaw(id), {
+    initialData: initialLog,
+  });
 
   const handleDelete = async () => {
     setDeleting(true);
@@ -45,14 +57,6 @@ export default function FlightLogDetailPage() {
       setDeleting(false);
     }
   };
-
-  useEffect(() => {
-    api
-      .getFlightLogById(id)
-      .then((data) => setLog(data))
-      .catch((err) => setError(err.message))
-      .finally(() => setLoading(false));
-  }, [id]);
 
   if (loading)
     return (

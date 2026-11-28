@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { Link } from "react-router-dom";
 import {
   Search,
@@ -61,6 +61,23 @@ export default function ComponentsPage() {
     const start = (safePage - 1) * PAGE_SIZE;
     return filteredComponents.slice(start, start + PAGE_SIZE);
   }, [filteredComponents, safePage]);
+
+  // Prefetch gambar halaman berikutnya di latar belakang agar pindah pagination instan
+  useEffect(() => {
+    if (safePage >= totalPages) return undefined;
+    const nextStart = safePage * PAGE_SIZE;
+    const nextItems = filteredComponents.slice(nextStart, nextStart + PAGE_SIZE);
+    const timer = setTimeout(() => {
+      for (const item of nextItems) {
+        if (item.image_url) {
+          const img = new window.Image();
+          img.decoding = "async";
+          img.src = item.image_url;
+        }
+      }
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [filteredComponents, safePage, totalPages]);
 
   const stats = useMemo(() => {
     const readyCount = components.filter(
@@ -206,7 +223,7 @@ export default function ComponentsPage() {
       {!loading && !error && paginatedComponents.length > 0 && (
         <>
           <ul className="catalog-grid">
-            {paginatedComponents.map((item) => {
+            {paginatedComponents.map((item, idx) => {
               const isReady = item.condition_status === "Ready";
               return (
                 <li key={item.id}>
@@ -219,7 +236,8 @@ export default function ComponentsPage() {
                           "https://images.unsplash.com/photo-1518770660439-4636190af475?w=480&q=75"
                         }
                         alt={item.name}
-                        loading="lazy"
+                        loading={idx < 4 ? "eager" : "lazy"}
+                        fetchPriority={idx < 4 ? "high" : "auto"}
                         decoding="async"
                       />
                       <span
