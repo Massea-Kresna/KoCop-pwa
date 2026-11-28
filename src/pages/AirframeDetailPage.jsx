@@ -43,6 +43,30 @@ export default function AirframeDetailPage() {
     initialData: initialAirframe,
   });
 
+  // Lengkapi nama/SKU/kategori komponen dari cache katalog jika cache airframe belum lengkap
+  const comps = useMemo(() => {
+    const raw = airframe?.components || [];
+    if (raw.length === 0) return [];
+    const catalog = queryCache.get("components:All")?.data;
+    const byId = Array.isArray(catalog)
+      ? new Map(catalog.map((item) => [String(item.id), item]))
+      : null;
+
+    return raw.map((c) => {
+      if (c.name && c.sku && c.category) return c;
+      const fromCatalog =
+        byId?.get(String(c.component_id)) ||
+        queryCache.findInList("components:All", c.component_id);
+      if (!fromCatalog) return c;
+      return {
+        ...c,
+        name: c.name || fromCatalog.name,
+        sku: c.sku || fromCatalog.sku,
+        category: c.category || fromCatalog.category,
+      };
+    });
+  }, [airframe]);
+
   const handleDelete = async () => {
     setDeleting(true);
     try {
@@ -82,7 +106,6 @@ export default function AirframeDetailPage() {
     );
   }
 
-  const comps = airframe.components || [];
   const totalQty = comps.reduce((s, c) => s + (Number(c.qty) || 0), 0);
 
   return (

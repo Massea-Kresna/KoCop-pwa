@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useParams, useNavigate, useLocation } from "react-router-dom";
 import { ArrowLeft, Save, AlertCircle, Plus, Trash2, Info } from "lucide-react";
 import { api } from "../services/api";
+import { queryCache } from "../services/queryCache";
 import {
   COMPONENT_CATEGORIES,
   getCategoryLimit,
@@ -203,9 +204,40 @@ export default function AirframeFormPage() {
     };
 
     // Airframe punya DB transaction (stock adjustment).
-    // Navigasi optimis ke list, API jalan di background.
-    // Jika gagal, toast error muncul & cache akan di-refresh saat user buka halaman.
+    // Optimistic cache update (lengkapi nama/SKU dari catalog) lalu navigasi instan,
+    // API jalan di background dan invalidate() akan sinkronkan ulang data dari server.
     if (isEdit) {
+      const enrichedComponents = validComponents.map((row, idx) => {
+        const comp = catalog.find((c) => String(c.id) === String(row.component_id));
+        return {
+          id: `opt-${idx}-${row.component_id}`,
+          component_id: row.component_id,
+          role: row.role,
+          qty: row.qty,
+          sku: comp?.sku || "",
+          name: comp?.name || "",
+          category: comp?.category || row.role,
+        };
+      });
+      const cachedAf = queryCache.get(`airframe:${id}`)?.data;
+      if (cachedAf) {
+        queryCache.set(`airframe:${id}`, {
+          ...cachedAf,
+          ...payload,
+          components: enrichedComponents,
+        });
+      }
+      const cachedList = queryCache.get("airframes")?.data;
+      if (Array.isArray(cachedList)) {
+        queryCache.set(
+          "airframes",
+          cachedList.map((af) =>
+            String(af.id) === String(id)
+              ? { ...af, ...payload, components: enrichedComponents }
+              : af
+          )
+        );
+      }
       if (location.state?.fromDetail) {
         navigate(-1);
       } else {
