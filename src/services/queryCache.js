@@ -1,58 +1,13 @@
-const STORAGE_PREFIX = "kocop:qc:";
-const DEFAULT_STALE_TIME = 30_000; // 30 detik
-const MAX_CACHE_AGE = 24 * 60 * 60 * 1000; // 24 jam
-
+const STORAGE_PREFIX = "kocop_cache:";
+const MAX_AGE = 24 * 60 * 60 * 1000; // 24 jam
 const memoryCache = new Map();
-const inFlight = new Map();
-const listeners = new Map();
+const subscribers = new Map();
+const inflightRequests = new Map();
 
-function readFromStorage(key) {
-  try {
-    const raw = localStorage.getItem(`${STORAGE_PREFIX}${key}`);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed.updatedAt !== "number") return null;
-    if (Date.now() - parsed.updatedAt > MAX_CACHE_AGE) {
-      localStorage.removeItem(`${STORAGE_PREFIX}${key}`);
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function writeToStorage(key, entry) {
-  try {
-    localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(entry));
-  } catch {
-    // Jika kuota penuh (mis. banyak gambar base64), bersihkan cache terlama lalu coba sekali lagi
-    try {
-      const entries = [];
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && k.startsWith(STORAGE_PREFIX)) {
-          const item = JSON.parse(localStorage.getItem(k) || "{}");
-          entries.push({ k, updatedAt: item.updatedAt || 0 });
-        }
-      }
-      entries.sort((a, b) => a.updatedAt - b.updatedAt);
-      const removeCount = Math.max(1, Math.ceil(entries.length / 2));
-      for (let i = 0; i < removeCount && i < entries.length; i++) {
-        localStorage.removeItem(entries[i].k);
-      }
-      localStorage.setItem(`${STORAGE_PREFIX}${key}`, JSON.stringify(entry));
-    } catch {
-      // Tetap gunakan memoryCache jika localStorage penuh
-    }
-  }
-}
-
-function notify(key, entry) {
-  const subs = listeners.get(key);
-  if (!subs) return;
-  for (const cb of subs) {
-    cb(entry);
+function notify(key) {
+  const subs = subscribers.get(key);
+  if (subs) {
+    subs.forEach((callback) => callback());
   }
 }
 
@@ -60,114 +15,132 @@ export const queryCache = {
   get(key) {
     if (!key) return null;
     const mem = memoryCache.get(key);
-    if (mem) {
-      if (Date.now() - mem.updatedAt <= MAX_CACHE_AGE) {
-        return mem;
+    if (mem && typeof mem.timestamp === "number" && Date.now() - mem.timestamp < MAX_AGE) {
+      return mem;
+    }
+    try {
+      const raw = localStorage.getItem(STORAGE_PREFIX + key);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed.timestamp !== "number" || Date.now() - parsed.timestamp >= MAX_AGE) {
+        localStorage.removeItem(STORAGE_PREFIX + key);
+        return null;
       }
-      memoryCache.delete(key);
+      memoryCache.set(key, parsed);
+      return parsed;
+    } catch {
+      return null;
     }
-    const stored = readFromStorage(key);
-    if (stored) {
-      memoryCache.set(key, stored);
-      return stored;
-    }
-    return null;
   },
 
   set(key, data) {
-    if (!key) return null;
-    const entry = { data, updatedAt: Date.now() };
+    if (!key) return;
+    const entry = { data, timestamp: Date.now() };
     memoryCache.set(key, entry);
-    writeToStorage(key, entry);
-    notify(key, entry);
-    return entry;
+    try {
+      localStorage.setItem(STORAGE_PREFIX + key, JSON.stringify(entry));
+    } catch {
+      // Abaikan jika kuota localStorage penuh
+    }
+    notify(key);
   },
 
-  isStale(entry, staleTime = DEFAULT_STALE_TIME) {
-    if (!entry) return true;
-    return Date.now() - entry.updatedAt > staleTime;
-  },
-
-  findInList(listKey, id) {
+  findInList(listKey, id, idField = "id") {
+    if (!listKey || id === undefined || id === null) return null;
     const cached = this.get(listKey);
-    if (!cached || !Array.isArray(cached.data)) return null;
-    return cached.data.find((entry) => String(entry.id) === String(id)) || null;
+    if (!cached || !cached.data) return null;
+    const items = Array.isArray(cached.data)
+      ? cached.data
+      : Array.isArray(cached.data?.data)
+        ? cached.data.data
+        : [];
+    return items.find((item) => String(item?.[idField]) === String(id)) || null;
   },
 
-  async fetch(key, fetcher, { staleTime = DEFAULT_STALE_TIME, force = false } = {}) {
-    const cached = this.get(key);
-    if (!force && cached && !this.isStale(cached, staleTime)) {
-      return cached.data;
+  subscribe(key, callback) {
+    if (!key) return () => { };
+    if (!subscribers.has(key)) {
+      subscribers.set(key, new Set());
     }
-
-    if (inFlight.has(key)) {
-      return inFlight.get(key);
-    }
-
-    const promise = Promise.resolve()
-      .then(() => fetcher())
-      .then((data) => {
-        this.set(key, data);
-        return data;
-      })
-      .finally(() => {
-        inFlight.delete(key);
-      });
-
-    inFlight.set(key, promise);
-    return promise;
+    subscribers.get(key).add(callback);
+    return () => {
+      const subs = subscribers.get(key);
+      if (subs) {
+        subs.delete(callback);
+        if (subs.size === 0) subscribers.delete(key);
+      }
+    };
   },
 
   invalidate(prefixes) {
     const list = Array.isArray(prefixes) ? prefixes : [prefixes];
-    const matches = (key) => list.some((p) => key === p || key.startsWith(`${p}:`));
+    const keysToInvalidate = new Set();
 
-    // Tandai stale (updatedAt = 0) alih-alih hapus.
-    // Data lama tetap tampil di UI, tapi fetch() berikutnya akan ambil data baru dari server.
-    for (const key of Array.from(memoryCache.keys())) {
-      if (matches(key)) {
-        const entry = memoryCache.get(key);
-        if (entry) {
-          entry.updatedAt = 0;
-        }
-      }
+    for (const key of memoryCache.keys()) {
+      if (list.some((p) => key.startsWith(p))) keysToInvalidate.add(key);
     }
-
+    for (const key of subscribers.keys()) {
+      if (list.some((p) => key.startsWith(p))) keysToInvalidate.add(key);
+    }
     try {
       for (let i = 0; i < localStorage.length; i++) {
-        const fullKey = localStorage.key(i);
-        if (fullKey && fullKey.startsWith(STORAGE_PREFIX)) {
-          const shortKey = fullKey.slice(STORAGE_PREFIX.length);
-          if (matches(shortKey)) {
-            try {
-              const raw = localStorage.getItem(fullKey);
-              if (raw) {
-                const parsed = JSON.parse(raw);
-                parsed.updatedAt = 0;
-                localStorage.setItem(fullKey, JSON.stringify(parsed));
-              }
-            } catch {
-              localStorage.removeItem(fullKey);
-            }
+        const storageKey = localStorage.key(i);
+        if (storageKey && storageKey.startsWith(STORAGE_PREFIX)) {
+          const cleanKey = storageKey.slice(STORAGE_PREFIX.length);
+          if (list.some((p) => cleanKey.startsWith(p))) {
+            keysToInvalidate.add(cleanKey);
           }
         }
       }
     } catch {
-      // Abaikan error storage
+      // Abaikan error akses storage
     }
+
+    keysToInvalidate.forEach((key) => {
+      memoryCache.delete(key);
+      inflightRequests.delete(key);
+      try {
+        localStorage.removeItem(STORAGE_PREFIX + key);
+      } catch {
+        // Abaikan error hapus storage
+      }
+      notify(key);
+    });
   },
 
-  subscribe(key, cb) {
-    if (!listeners.has(key)) {
-      listeners.set(key, new Set());
+  invalidatePrefix(prefixes) {
+    return this.invalidate(prefixes);
+  },
+
+  async fetch(key, fetcher, { staleTime = 30000, force = false } = {}) {
+    const cached = this.get(key);
+    const isFresh = cached && Date.now() - cached.timestamp < staleTime;
+
+    if (isFresh && !force) {
+      return cached.data;
     }
-    listeners.get(key).add(cb);
-    return () => {
-      const subs = listeners.get(key);
-      if (subs) {
-        subs.delete(cb);
-        if (subs.size === 0) listeners.delete(key);
-      }
-    };
+
+    if (inflightRequests.has(key)) {
+      return inflightRequests.get(key);
+    }
+
+    const request = Promise.resolve()
+      .then(() => fetcher())
+      .then((freshData) => {
+        this.set(key, freshData);
+        return freshData;
+      })
+      .finally(() => {
+        inflightRequests.delete(key);
+      });
+
+    inflightRequests.set(key, request);
+    return request;
+  },
+
+  getOrFetch(key, fetcher, options) {
+    return this.fetch(key, fetcher, options);
   },
 };
+
+export default queryCache;

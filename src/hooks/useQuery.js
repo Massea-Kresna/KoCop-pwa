@@ -1,95 +1,92 @@
-import { useEffect, useRef, useState } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { queryCache } from "../services/queryCache";
 
-export function useQuery(
-  key,
-  fetcher,
-  { staleTime = 30_000, enabled = true, initialData = null } = {}
-) {
+export function useQuery(key, fetcher, options = {}) {
+  const { staleTime = 30000, initialData = null, enabled = true } = options;
   const fetcherRef = useRef(fetcher);
+  fetcherRef.current = fetcher;
 
-  useEffect(() => {
-    fetcherRef.current = fetcher;
-  }, [fetcher]);
+  const resolveInitial = () =>
+    typeof initialData === "function" ? initialData() : initialData;
 
-  const [state, setState] = useState(() => {
-    const cached = enabled ? queryCache.get(key) : null;
-    return {
-      key,
-      data: cached ? cached.data : initialData,
-      error: "",
-      fetching: false,
-    };
-  });
-
-  const cachedForKey = enabled ? queryCache.get(key) : null;
-  const activeData =
-    state.key === key && state.data !== null
-      ? state.data
-      : cachedForKey
-        ? cachedForKey.data
-        : initialData;
-  const activeError = state.key === key ? state.error : "";
-  const hasData = activeData !== null;
-  const loading = enabled && !hasData && !activeError;
-  const isFetching = state.key === key && state.fetching;
-
-  useEffect(() => {
-    if (!enabled || !key) return undefined;
-
-    let active = true;
+  const [data, setData] = useState(() => {
     const cached = queryCache.get(key);
+    return cached ? cached.data : resolveInitial();
+  });
+  const [loading, setLoading] = useState(
+    () => Boolean(enabled && key) && !queryCache.get(key) && !resolveInitial()
+  );
+  const [error, setError] = useState(null);
 
-    const unsubscribe = queryCache.subscribe(key, (entry) => {
-      if (!active) return;
-      if (entry) {
-        setState({ key, data: entry.data, error: "", fetching: false });
+  const revalidate = useCallback(
+    async (force = false) => {
+      if (!enabled || !key) return;
+      try {
+        const result = await queryCache.fetch(key, () => fetcherRef.current(), {
+          staleTime,
+          force,
+        });
+        setData(result);
+        setError(null);
+      } catch (err) {
+        setError(err.message || "Gagal memuat data");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [key, staleTime, enabled]
+  );
+
+  useEffect(() => {
+    if (!enabled || !key) return;
+
+    const cached = queryCache.get(key);
+    const fallback = resolveInitial();
+    if (cached) {
+      setData(cached.data);
+      setLoading(false);
+    } else if (fallback) {
+      setData(fallback);
+      setLoading(false);
+    }
+
+    revalidate(false);
+
+    const unsubscribe = queryCache.subscribe(key, () => {
+      const latest = queryCache.get(key);
+      if (latest) {
+        setData(latest.data);
+        setLoading(false);
+      } else {
+        revalidate(true);
       }
     });
 
-    if (!cached || queryCache.isStale(cached, staleTime)) {
-      Promise.resolve()
-        .then(() => {
-          if (active) {
-            setState((prev) => ({
-              key,
-              data: prev.key === key ? prev.data : cached ? cached.data : null,
-              error: "",
-              fetching: true,
-            }));
-          }
-          return queryCache.fetch(key, () => fetcherRef.current(), {
-            staleTime,
-            force: true,
-          });
-        })
-        .then((fresh) => {
-          if (active) {
-            setState({ key, data: fresh, error: "", fetching: false });
-          }
-        })
-        .catch((err) => {
-          if (active) {
-            setState((prev) => ({
-              key,
-              data: prev.key === key && prev.data !== null ? prev.data : cached ? cached.data : null,
-              error: err.message || "Gagal memuat data",
-              fetching: false,
-            }));
-          }
-        });
-    }
+    const handleVisibilityOrOnline = () => {
+      if (document.visibilityState === "visible") {
+        revalidate(false);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibilityOrOnline);
+    window.addEventListener("online", handleVisibilityOrOnline);
 
     return () => {
-      active = false;
       unsubscribe();
+      document.removeEventListener("visibilitychange", handleVisibilityOrOnline);
+      window.removeEventListener("online", handleVisibilityOrOnline);
     };
-  }, [key, staleTime, enabled]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, enabled, revalidate]);
 
   return {
-    data: activeData,
+    data,
+    setData,
     loading,
-    isFetching,
-    error: activeError,
+    isLoading: loading,
+    error,
+    refetch: () => revalidate(true),
   };
 }
+
+export default useQuery;

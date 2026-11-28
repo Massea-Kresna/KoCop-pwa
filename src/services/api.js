@@ -137,7 +137,7 @@ export const api = {
   // ---------------- CREATE / UPDATE / DELETE : Components ----------------
   async createComponent(payload) {
     const data = await request("/api/components", "POST", payload, "Gagal menambah komponen");
-    queryCache.invalidate(["components", "component", "airframes", "airframe"]);
+    queryCache.invalidate(["components", "component:", "airframes", "airframe:"]);
     return data;
   },
 
@@ -178,38 +178,38 @@ export const api = {
 
   async createAirframe(payload) {
     const data = await request("/api/airframes", "POST", payload, "Gagal menambah airframe");
-    queryCache.invalidate(["airframes", "airframe", "components", "component"]);
+    queryCache.invalidate(["airframes", "airframe", "components", "component", "flight-logs", "flight-log",]);
     return data;
   },
 
   async updateAirframe(id, payload) {
     const data = await request(`/api/airframes/${id}`, "PUT", payload, "Gagal memperbarui airframe");
-    queryCache.invalidate(["airframes", "airframe", "components", "component"]);
+    queryCache.invalidate(["airframes", "airframe", "components", "component", "flight-logs", "flight-log",]);
     return data;
   },
 
   async deleteAirframe(id) {
     const data = await request(`/api/airframes/${id}`, "DELETE", null, "Gagal menghapus airframe");
-    queryCache.invalidate(["airframes", "airframe", "components", "component"]);
+    queryCache.invalidate(["airframes", "airframe", "components", "component", "flight-logs", "flight-log",]);
     return data;
   },
 
   // ---------------- CREATE / UPDATE / DELETE : Flight Logs ----------------
   async createFlightLog(payload) {
     const data = await request("/api/flight-logs", "POST", payload, "Gagal menambah log uji terbang");
-    queryCache.invalidate(["flight-logs", "flight-log"]);
+    queryCache.invalidate(["flight-logs", "flight-log:", "airframes", "airframe:"]);
     return data;
   },
 
   async updateFlightLog(id, payload) {
     const data = await request(`/api/flight-logs/${id}`, "PUT", payload, "Gagal memperbarui log uji terbang");
-    queryCache.invalidate(["flight-logs", "flight-log"]);
+    queryCache.invalidate(["flight-logs", "flight-log:", "airframes", "airframe:"]);
     return data;
   },
 
   async deleteFlightLog(id) {
     const data = await request(`/api/flight-logs/${id}`, "DELETE", null, "Gagal menghapus log uji terbang");
-    queryCache.invalidate(["flight-logs", "flight-log"]);
+    queryCache.invalidate(["flight-logs", "flight-log:", "airframes", "airframe:"]);
     return data;
   },
 };
