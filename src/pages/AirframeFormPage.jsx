@@ -135,19 +135,28 @@ export default function AirframeFormPage() {
       components: validComponents,
     };
 
-    try {
-      const saved = isEdit
-        ? await api.updateAirframe(id, payload)
-        : await api.createAirframe(payload);
-      notify(
-        isEdit
-          ? `Perubahan airframe "${payload.name}" berhasil disimpan & stok disinkronkan.`
-          : `Airframe "${payload.name}" berhasil ditambahkan & stok katalog diperbarui.`
-      );
-      navigate(`/airframes/${saved.id ?? id}`, { replace: true });
-    } catch (err) {
-      setError(err.message);
-      setSaving(false);
+    // Airframe punya DB transaction (stock adjustment).
+    // Navigasi optimis ke list, API jalan di background.
+    // Jika gagal, toast error muncul & cache akan di-refresh saat user buka halaman.
+    if (isEdit) {
+      navigate(`/airframes/${id}`, { replace: true });
+      api.updateAirframe(id, payload)
+        .then(() =>
+          notify(`Perubahan airframe "${payload.name}" berhasil disimpan & stok disinkronkan.`)
+        )
+        .catch((err) =>
+          notify(`Gagal menyimpan airframe: ${err.message}`, "error")
+        );
+    } else {
+      navigate("/airframes", { replace: true });
+      api.createAirframe(payload)
+        .then((saved) => {
+          notify(`Airframe "${payload.name}" berhasil ditambahkan & stok katalog diperbarui.`);
+          navigate(`/airframes/${saved.id}`, { replace: true });
+        })
+        .catch((err) =>
+          notify(`Gagal menambah airframe: ${err.message}`, "error")
+        );
     }
   };
 

@@ -125,19 +125,26 @@ export default function FlightLogFormPage() {
       evaluation_notes: form.evaluation_notes.trim() || (isEdit ? "" : null),
     };
 
-    try {
-      const saved = isEdit
-        ? await api.updateFlightLog(id, payload)
-        : await api.createFlightLog(payload);
-      notify(
-        isEdit
-          ? `Perubahan log uji terbang ${payload.mission_code} berhasil disimpan.`
-          : `Log uji terbang ${payload.mission_code} berhasil dicatat.`
-      );
-      navigate(`/flight-logs/${saved.id ?? id}`, { replace: true });
-    } catch (err) {
-      setError(err.message);
-      setSaving(false);
+    // Optimistic navigate: langsung pindah halaman, API jalan di background
+    if (isEdit) {
+      navigate(`/flight-logs/${id}`, { replace: true });
+      api.updateFlightLog(id, payload)
+        .then(() =>
+          notify(`Perubahan log uji terbang ${payload.mission_code} berhasil disimpan.`)
+        )
+        .catch((err) =>
+          notify(`Gagal menyimpan: ${err.message}`, "error")
+        );
+    } else {
+      navigate("/flight-logs", { replace: true });
+      api.createFlightLog(payload)
+        .then((saved) => {
+          notify(`Log uji terbang ${payload.mission_code} berhasil dicatat.`);
+          navigate(`/flight-logs/${saved.id}`, { replace: true });
+        })
+        .catch((err) =>
+          notify(`Gagal mencatat log: ${err.message}`, "error")
+        );
     }
   };
 

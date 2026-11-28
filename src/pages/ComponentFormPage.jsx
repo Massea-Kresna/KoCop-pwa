@@ -192,19 +192,27 @@ export default function ComponentFormPage() {
       image_url: optional(form.image_url),
     };
 
-    try {
-      const saved = isEdit
-        ? await api.updateComponent(id, payload)
-        : await api.createComponent(payload);
-      notify(
-        isEdit
-          ? `Perubahan komponen "${payload.name}" berhasil disimpan.`
-          : `Komponen "${payload.name}" berhasil ditambahkan.`
-      );
-      navigate(`/components/${saved.id ?? id}`, { replace: true });
-    } catch (err) {
-      setError(err.message);
-      setSaving(false);
+    // Optimistic navigate: langsung pindah halaman, API jalan di background
+    if (isEdit) {
+      navigate(`/components/${id}`, { replace: true });
+      api.updateComponent(id, payload)
+        .then(() =>
+          notify(`Perubahan komponen "${payload.name}" berhasil disimpan.`)
+        )
+        .catch((err) =>
+          notify(`Gagal menyimpan: ${err.message}`, "error")
+        );
+    } else {
+      navigate("/components", { replace: true });
+      api.createComponent(payload)
+        .then((saved) => {
+          notify(`Komponen "${payload.name}" berhasil ditambahkan.`);
+          // Pindah ke detail halaman baru setelah ID tersedia
+          navigate(`/components/${saved.id}`, { replace: true });
+        })
+        .catch((err) =>
+          notify(`Gagal menambah komponen: ${err.message}`, "error")
+        );
     }
   };
 
