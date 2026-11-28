@@ -36,6 +36,7 @@ export default function FlightLogFormPage() {
   const [form, setForm] = useState(EMPTY_FORM);
   const [components, setComponents] = useState([]);
   const [airframes, setAirframes] = useState([]);
+  // loading hanya untuk data log (edit) & kode misi — dropdown dimuat paralel dari cache
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -43,15 +44,17 @@ export default function FlightLogFormPage() {
   const missionYear = getYearFromDate(form.flight_date);
 
   useEffect(() => {
-    // Daftar komponen & airframe untuk dropdown + (mode edit) data log yang sudah ada
-    Promise.all([
-      api.getComponents(),
-      api.getAirframes().catch(() => []),
-      isEdit ? api.getFlightLogById(id) : api.getNextMissionCode(getYearFromDate(todayStr)),
-    ])
-      .then(([comps, afs, second]) => {
-        setComponents(comps);
-        setAirframes(afs);
+    // Muat dropdown dari cache (tidak bloking, tidak ada spinner khusus)
+    api.getComponents().then((comps) => setComponents(comps)).catch(() => {});
+    api.getAirframes().then((afs) => setAirframes(afs)).catch(() => {});
+
+    // Muat data log (edit) atau kode misi berikutnya (tambah)
+    const third = isEdit
+      ? api.getFlightLogById(id)
+      : api.getNextMissionCode(getYearFromDate(todayStr));
+
+    third
+      .then((second) => {
         if (isEdit && second) {
           setForm({
             mission_code: second.mission_code ?? "",

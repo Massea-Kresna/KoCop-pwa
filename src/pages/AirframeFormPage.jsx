@@ -27,35 +27,43 @@ export default function AirframeFormPage() {
   ]);
   const [catalog, setCatalog] = useState([]);
   const [originalQtyByComp, setOriginalQtyByComp] = useState({});
-  const [loading, setLoading] = useState(true);
+  // loading hanya menunggu data airframe (edit), catalog dimuat paralel dari cache
+  const [loading, setLoading] = useState(isEdit);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
-    Promise.all([api.getComponents(), isEdit ? api.getAirframeById(id) : null])
-      .then(([comps, af]) => {
-        setCatalog(comps);
-        if (af) {
-          setForm({
-            name: af.name ?? "",
-            airframe_type: af.airframe_type ?? AIRFRAME_TYPES[0],
-            status: af.status ?? AIRFRAME_STATUSES[0],
-            notes: af.notes ?? "",
-          });
-          const existingItems = (af.components || []).map((c) => ({
-            role: c.role || "Peripheral",
-            component_id: c.component_id || "",
-            qty: Number(c.qty) || 1,
-          }));
-          setItems(existingItems);
+    // Muat katalog komponen — biasanya langsung dari cache (tidak ada spinner)
+    api.getComponents()
+      .then((comps) => setCatalog(comps))
+      .catch(() => {}); // katalog tidak kritis untuk render form
 
-          const origMap = {};
-          for (const c of af.components || []) {
-            origMap[c.component_id] =
-              (origMap[c.component_id] || 0) + (Number(c.qty) || 0);
-          }
-          setOriginalQtyByComp(origMap);
+    // Mode edit: muat data airframe (ini yang membuat spinner muncul)
+    if (!isEdit) {
+      return;
+    }
+    api.getAirframeById(id)
+      .then((af) => {
+        if (!af) return;
+        setForm({
+          name: af.name ?? "",
+          airframe_type: af.airframe_type ?? AIRFRAME_TYPES[0],
+          status: af.status ?? AIRFRAME_STATUSES[0],
+          notes: af.notes ?? "",
+        });
+        const existingItems = (af.components || []).map((c) => ({
+          role: c.role || "Peripheral",
+          component_id: c.component_id || "",
+          qty: Number(c.qty) || 1,
+        }));
+        setItems(existingItems);
+
+        const origMap = {};
+        for (const c of af.components || []) {
+          origMap[c.component_id] =
+            (origMap[c.component_id] || 0) + (Number(c.qty) || 0);
         }
+        setOriginalQtyByComp(origMap);
       })
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
